@@ -38,7 +38,7 @@ try {
   await page.waitForFunction(()=>window.app?.workspace?.layoutReady && window.app.plugins?.plugins?.threecode?.settingsTab,{},{timeout:60000});
   await page.bringToFront();
   page.on('console',message=>{if(message.text().startsWith('threecode-compat:'))console.log(message.text());});
-  const bundle=await build({entryPoints:[process.env.FOLDER_ACTIONS ? 'tests/obsidian/folder-actions.ts' : 'tests/obsidian/compatibility.ts'],bundle:true,write:false,platform:'node',format:'cjs',external:['obsidian'],target:'es2022'});
+  const bundle=await build({entryPoints:[process.env.FOLDER_ACTIONS ? 'tests/obsidian/folder-actions.ts' : 'tests/obsidian/compatibility.ts'],bundle:true,write:false,platform:'node',format:'cjs',external:['obsidian','electron'],target:'es2022'});
   let runtimeTimer;
   const report=await Promise.race([page.evaluate(async ({code,expectedVault})=>{
     if(window.app.vault.adapter.getBasePath()!==expectedVault)throw Error('Refuse a non-fixture vault');

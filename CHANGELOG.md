@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Fix opening T3 Code when an Obsidian reload leaves the previous client session registered.
+- Wait for session cleanup before reconnecting. Existing 0.3.0 components work with this release.
+
 ## 0.3.0
 
 - Support desktop Obsidian 1.13.4 and add earliest/latest runtime checks across Linux, Windows, and macOS CI. Pin matching installers and bound runtime checks.

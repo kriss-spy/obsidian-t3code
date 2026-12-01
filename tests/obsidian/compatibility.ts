@@ -1,3 +1,7 @@
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { attachLocalClient } from '../../src/client-session';
+import { electronHost } from '../../src/electron-host';
 import { readObsidianTheme } from '../../src/theme';
 import { readObsidianFontCSS } from '../../src/fonts';
 import { createGuest } from '../../src/guest';
@@ -51,7 +55,17 @@ export async function checkCompatibility(app: any) {
     check(await app.vault.adapter.exists('.trash/'+file.name),'Draft removal must use local trash');
   }
   check(returned.length===1 && returned[0]==='edited','Return must deliver once; Cancel must not deliver');
-  const guest=createGuest(document,'threecode-ci-'+crypto.randomUUID(),'about:blank');
+  const partition = 'threecode-ci-' + crypto.randomUUID();
+  const protocol = electronHost().remote?.session?.fromPartition(partition).protocol;
+  check(protocol, 'Electron session protocol must be available');
+  check(protocol.interceptBufferProtocol('http', (_request, done) => {
+    done({ data: Buffer.from('Previous client') });
+  }) === true, 'Fixture must register a previous client');
+  const directory = app.vault.adapter.getBasePath();
+  await writeFile(path.join(directory, 'index.html'), '<h1>Recovered T3 client</h1>');
+  const server = 'http://127.0.0.1:37733';
+  const release = await attachLocalClient(partition, server, directory);
+  const guest = createGuest(document, partition, server);
   try{
     await new Promise<void>((resolve,reject)=>{
       const timer=window.setTimeout(()=>reject(Error('Webview failed to load')),15000);
@@ -60,7 +74,12 @@ export async function checkCompatibility(app: any) {
     });
     const globals=await guest.executeJavaScript('({require:typeof require,process:typeof process})') as {require:string;process:string};
     check(globals.require==='undefined' && globals.process==='undefined','Guest must not expose Node globals');
-  }finally{guest.remove();}
+    const heading = await guest.executeJavaScript('document.querySelector("h1")?.textContent');
+    check(heading === 'Recovered T3 client', 'Guest must load after recovering a previous registration');
+  } finally {
+    guest.remove();
+    await release();
+  }
   await host.plugins.disablePlugin('threecode');
-  return {checks:['plugin load/reload','settings persistence','theme and font resolution','draft metadata','missing component state','native draft Return/Cancel and trash','sandboxed webview','plugin disable']};
+  return {checks:['plugin load/reload','settings persistence','theme and font resolution','draft metadata','missing component state','native draft Return/Cancel and trash','sandboxed webview','client session recovery','plugin disable']};
 }
