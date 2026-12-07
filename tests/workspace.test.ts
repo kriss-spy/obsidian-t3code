@@ -2,20 +2,55 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type T3Plugin from '../src/main';
+import { COMPONENT_ASSETS } from '../src/component-release';
 import type { App, PluginManifest } from 'obsidian';
 
 // Exercise the production plugin with only the Obsidian runtime boundary mocked.
 const bundle = buildSync({ entryPoints: ['src/main.ts'], bundle: true, write: false,
-  platform: 'node', format: 'cjs', external: ['obsidian', 'electron'] }).outputFiles[0].text;
+  platform: 'node', format: 'cjs', external: ['obsidian', 'electron', './component-release'] }).outputFiles[0].text;
 const nativeRequire = createRequire(import.meta.url);
-function createPlugin() {
+function createPlugin(coreVersion = COMPONENT_ASSETS.core.version) {
   const module = { exports: {} as { default: typeof T3Plugin } };
   const obsidian = { Plugin: class {}, PluginSettingTab: class {}, ItemView: class {}, FileSystemAdapter: class {} };
   new Function('require', 'module', 'exports', bundle)(
-    (name: string) => name === 'obsidian' ? obsidian : nativeRequire(name), module, module.exports);
+    (name: string) => name === 'obsidian' ? obsidian : name === './component-release'
+      ? {COMPONENT_ASSETS:{...COMPONENT_ASSETS,core:{...COMPONENT_ASSETS.core,version:coreVersion}}}
+      : nativeRequire(name), module, module.exports);
   return new module.exports.default({} as App, {} as PluginManifest);
 }
+
+test('component storage follows the archive version and reuses a 0.3.1-only installation', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-components-'));
+  try {
+    function plugin(version: string) {
+      const instance = createPlugin('0.3.0');
+      instance.vaultRoot = root;
+      Object.defineProperty(instance, 'manifest', { value: { dir: 'threecode', version } });
+      return instance;
+    }
+    const current = createPlugin();
+    current.vaultRoot = root;
+    Object.defineProperty(current, 'manifest', {value:{dir:'threecode', version:'0.3.2'}});
+    assert.equal(current.componentDirectory, path.join(root, 'threecode', 'components', COMPONENT_ASSETS.core.version));
+    const shared = path.join(root, 'threecode', 'components', '0.3.0');
+    const legacy = path.join(root, 'threecode', 'components', '0.3.1');
+    assert.equal(plugin('0.3.2').componentDirectory, shared);
+    await mkdir(legacy, { recursive: true });
+    assert.equal(plugin('0.3.2').componentDirectory, shared);
+    await writeFile(path.join(legacy, '.obsidian-t3-core.json'), '{}');
+    const upgraded = plugin('0.3.2');
+    assert.equal(upgraded.componentDirectory, legacy);
+    await mkdir(shared, { recursive: true });
+    assert.equal(upgraded.componentDirectory, legacy);
+    assert.equal(plugin('0.3.2').componentDirectory, shared);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 function fixture() {
   const plugin = createPlugin();

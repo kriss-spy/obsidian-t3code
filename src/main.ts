@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { requestUrl } from 'obsidian';
 import { componentStatus, installComponents, removeComponents, type ComponentKind } from './components';
@@ -32,10 +33,24 @@ export default class T3Plugin extends Plugin {
   fontsInstalled = false;
   private stopped = new AbortController();
   private settingsTab?: SettingsTab;
+  private componentPath?: string;
   draftNotes?: DraftNotes;
   get componentDirectory() {
     if (!this.manifest.dir) throw new Error('Plugin folder is unavailable.');
-    return path.join(this.vaultRoot, this.manifest.dir, 'components', this.manifest.version);
+    if (!this.componentPath) {
+      const root = path.join(this.vaultRoot, this.manifest.dir, 'components');
+      const version = COMPONENT_ASSETS.core.version;
+      const shared = path.join(root, version);
+      const legacy = path.join(root, '0.3.1');
+      // 0.3.1 stored the 0.3.0 archives under its own plugin version.
+      this.componentPath = shared;
+      if (version === '0.3.0' && !existsSync(shared) &&
+          (existsSync(path.join(legacy, '.obsidian-t3-core.json')) ||
+           existsSync(path.join(legacy, '.obsidian-t3-fonts.json')))) {
+        this.componentPath = legacy;
+      }
+    }
+    return this.componentPath;
   }
   async checkComponents() {
     const missing = await componentStatus(this.componentDirectory, COMPONENT_ASSETS.core);

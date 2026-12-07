@@ -39,12 +39,12 @@ export async function checkCompatibility(app: any) {
   console.log('threecode-compat: Opening workspace');
   const view=await plugin.openWorkspace();
   check(view.contentEl.textContent?.includes('Download'),'Missing components must show setup guidance');
-  const placementFile=await app.vault.create('placement-check.md','# Placement check');
+  const placementFile=await app.vault.create('placement-check.md',Array.from({length:110},(_,i)=>'Line '+(i+1)+' with $x^2$').join('\n'));
   const previousPlacement=plugin.settings.notePlacement;
   const placementLeaves:any[]=[];
   try {
     plugin.settings.notePlacement='split';
-    await plugin.openMarkdown({type:'file',id:'placement',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),newTab:true},'local',()=>true,view.leaf);
+    await plugin.openMarkdown({type:'file',id:'placement',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),line:65,column:4,newTab:true},'local',()=>true,view.leaf);
     const split=app.workspace.activeLeaf;
     placementLeaves.push(split);
     check(split?.view.file===placementFile,'Explicit native opening must open the requested Markdown');
@@ -52,11 +52,15 @@ export async function checkCompatibility(app: any) {
     const t3Rect=view.leaf.containerEl.getBoundingClientRect();
     const noteRect=split.containerEl.getBoundingClientRect();
     check(t3Rect.width>0 && noteRect.width>0 && noteRect.left>=t3Rect.right-2,'Split note must appear to the right of T3');
+    await until(()=>split.view.editor.lineCount()===110 && split.view.editor.getCursor().line!==0);
+    check(split.view.editor.getCursor().line===64 && split.view.editor.getCursor().ch===3,'New split editor must retain line 65 column 4 after loading');
     plugin.settings.notePlacement='tab';
-    await plugin.openMarkdown({type:'file',id:'placement-tab',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),newTab:true},'local',()=>true,view.leaf);
+    await plugin.openMarkdown({type:'file',id:'placement-tab',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),line:1000,column:1000,newTab:true},'local',()=>true,view.leaf);
     const tab=app.workspace.activeLeaf;
     placementLeaves.push(tab);
     check(tab?.view.file===placementFile && tab.parent===view.leaf.parent,'Tab placement must create a tab in the T3 group');
+    await until(()=>tab.view.editor.lineCount()===110 && tab.view.editor.getCursor().line!==0);
+    check(tab.view.editor.getCursor().line===109 && tab.view.editor.getCursor().ch===tab.view.editor.getLine(109).length,'New tab editor must clamp stale line and column references');
   } finally {
     for(const leaf of placementLeaves)leaf?.detach();
     plugin.settings.notePlacement=previousPlacement;

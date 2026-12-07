@@ -6,7 +6,7 @@ This adapter requires the client-only patch in `t3-0.1.11-obsidian-host-v1.patch
 
 The installed 0.1.11 AppImage identifies `t3codeCommitHash:59651c1761f6`. Upstream tag `v0.1.11` resolves to full revision `59651c1761f6c63e9b6056839067066968e6a406`. This is the patch base.
 
-The adapter is `obsidian-host-v1.11`, host protocol 1. It connects to servers using orchestration protocol 2. Its client manifest SHA-256 is `9e90f473bb2ca88a74e53c1cc8e9d7e05556f1159ec24d164da2961c5b33d0b2`. The plugin verifies its installed component files and performs the complete host handshake. Declared capability strings alone cannot enable a client.
+The adapter is `obsidian-host-v1.11`, host protocol 1. It connects to servers using orchestration protocol 2. Its client manifest SHA-256 is `782a55ba7a43661d6857d6e1aa027a0684334ea06d0a98d82db10b9bf46eee4e`. The plugin verifies its installed component files and performs the complete host handshake. Declared capability strings alone cannot enable a client.
 
 Apply the patch only in a clean exact-revision checkout:
 

@@ -27,6 +27,8 @@ Publish the archives under the component release named in those URLs. The plugin
 
 ## Verification
 
+Run `node scripts/check-open-in-preference.mjs /absolute/disposable-t3-checkout` after applying the patch. This checks the picker with mocked host responses and persistent storage. It covers the saved Obsidian choice, main button, editor replacement, and fallback for unsupported files. It does not verify the installed Obsidian interface.
+
 Use a disposable vault and a standard server with an isolated data directory. Check missing-file warnings, both settings downloads, pairing, strict vault filtering, explicit context, Markdown opening, uploads, reconnect, and disable/enable cleanup.
 
 Never run another server against the data directory of a running T3 server. Old verification reports describe older patched-server candidates and do not verify this version.

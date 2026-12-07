@@ -2,8 +2,13 @@
 
 ## 0.3.2
 
+- Fix Ctrl-click and Cmd-click opening Markdown at the wrong line while a new Obsidian editor loads.
+- Respect the configured split placement for Ctrl-click and Cmd-click Markdown opens and folder notes.
 - Copy rendered formulas with Obsidian-compatible `$...$` and `$$...$$` delimiters.
 - Fix delayed zoom updates when reduced motion is enabled by disabling unintended transitions across the embedded T3 interface.
+- Remember Obsidian as the main “Open in” button choice for supported Markdown files. Opening other file types or folders preserves the choice. Selecting another editor replaces it.
+- Keep the Obsidian editor menu accessible when the connection lacks permission to open host editors.
+- Download the updated T3 client from `components-0.3.2`. After updating the plugin, download necessary files in its settings.
 
 ## 0.3.1
 
