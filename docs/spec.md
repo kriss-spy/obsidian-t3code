@@ -121,7 +121,7 @@ Provide `Add selection to T3` and `Add current note to T3` through the command p
 
 Capture the originating editor before changing focus. Use its in-memory content, including unsaved edits. Do not silently save the note as a side effect.
 
-Context must identify its source file. Selection context also identifies its line range. Preserve the selected text and Markdown exactly. Use an unambiguous encoding when content contains Markdown fences.
+Context must identify its source file with a Markdown link in a `Source:` header. Use the file name without its `.md` extension as the link label. Selection context also identifies its line range. Follow the header with the selected text or note Markdown exactly as written, enclosed in `<selection>` and `</selection>` lines, without JSON encoding or an enclosing code block. Add a blank line after the closing tag for continued typing.
 
 Append the context to the active in-scope T3 draft without replacing existing text or attachments. Keep the source visible in the composer. Focus the composer after insertion. Repeated explicit commands may append again; background editor changes append nothing.
 

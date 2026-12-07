@@ -8,5 +8,9 @@ export function captureContext(editor: Editor, source: string, selection: boolea
   return {source, markdown, lines:{from:from.line + 1, to:to.ch === 0 && to.line > from.line ? to.line : to.line + 1}};
 }
 export function encodeContext(context: EditorContext): string {
-  return 'Context from Obsidian\n\n```json\n' + JSON.stringify(context, null, 2) + '\n```';
+  const source = context.source.replace(/^file:(?=\/)/, '');
+  const name = (source.split(/[\\/]/).pop() ?? source).replace(/\.md$/i, '').replace(/[\\[\]]/g, '\\$&');
+  const destination = source.replace(/[%<>#?\r\n]/g, character => encodeURIComponent(character));
+  const lines = context.lines ? ` (lines ${context.lines.from}–${context.lines.to})` : '';
+  return `Source: [${name}](<${destination}>)${lines}\n\n<selection>\n${context.markdown}\n</selection>\n\n`;
 }
