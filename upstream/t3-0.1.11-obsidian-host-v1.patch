@@ -3563,3 +3563,51 @@ index 746160681..96b389d26 100644
      reason === "application-active-long" ||
      reason === "application-focused"
    );
+diff --git a/apps/web/src/components/chat/MarkdownMath.browser.test.tsx b/apps/web/src/components/chat/MarkdownMath.browser.test.tsx
+index ec5b38541d..31689586e1 100644
+--- a/apps/web/src/components/chat/MarkdownMath.browser.test.tsx
++++ b/apps/web/src/components/chat/MarkdownMath.browser.test.tsx
+@@ -5,6 +5,22 @@ import { render } from "../../../test/render";
+ import "../../index.css";
+ 
+ import { MarkdownMath } from "./MarkdownMath";
++import { serializeRenderedMarkdownFragment } from "../../markdown-clipboard";
++
++it.each([
++  { display: false, expected: "$\\nabla u$" },
++  { display: true, expected: "$$\n\\nabla u\n$$" },
++])("copies Obsidian-compatible math with display=$display", async ({ display, expected }) => {
++  await using screen = await render(
++    <div data-testid="math-copy">
++      <MarkdownMath tex={"\\nabla u"} display={display} />
++    </div>,
++    // Formula copying reads no route.
++    { router: false },
++  );
++  const container = screen.getByTestId("math-copy").element();
++  expect(serializeRenderedMarkdownFragment(container)).toBe(expected);
++});
+ 
+ it("keeps keyboard scrolling available as a streamed equation outgrows its viewport", async () => {
+   const equation = (tex: string, width = 180) => (
+diff --git a/apps/web/src/components/chat/MarkdownMath.tsx b/apps/web/src/components/chat/MarkdownMath.tsx
+index 8070d64ac3..1bcbb1fe35 100644
+--- a/apps/web/src/components/chat/MarkdownMath.tsx
++++ b/apps/web/src/components/chat/MarkdownMath.tsx
+@@ -34,6 +34,7 @@ export const MarkdownMath = memo(function MarkdownMath(props: {
+   const scrollable = props.focusable !== false && overflows;
+   const tex = props.tex.trim();
+   const source = props.display ? `\\[\n${tex}\n\\]` : `\\(${tex}\\)`;
++  const copySource = props.display ? `$$\n${tex}\n$$\n\n` : `$${tex}$`;
+   const fallback = <span className="whitespace-pre-wrap">{source}</span>;
+   return (
+     <span
+@@ -43,7 +44,7 @@ export const MarkdownMath = memo(function MarkdownMath(props: {
+           : "inline-block max-w-full align-middle whitespace-nowrap wrap-normal break-normal in-[.chat-markdown-table-container]:max-w-none in-[.chat-markdown-table-container]:overflow-visible"
+       }
+       data-markdown-math={props.display ? "display" : "inline"}
+-      data-markdown-copy={props.display ? `${source}\n\n` : source}
++      data-markdown-copy={copySource}
+       role={props.focusable === false ? undefined : "group"}
+       aria-label={
+         props.focusable === false

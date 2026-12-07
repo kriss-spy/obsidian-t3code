@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Copy rendered formulas with Obsidian-compatible `$...$` and `$$...$$` delimiters.
+
 ## 0.3.1
 
 - Fix opening T3 Code when an Obsidian reload leaves the previous client session registered.
