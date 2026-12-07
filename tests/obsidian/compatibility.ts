@@ -39,6 +39,29 @@ export async function checkCompatibility(app: any) {
   console.log('threecode-compat: Opening workspace');
   const view=await plugin.openWorkspace();
   check(view.contentEl.textContent?.includes('Download'),'Missing components must show setup guidance');
+  const placementFile=await app.vault.create('placement-check.md','# Placement check');
+  const previousPlacement=plugin.settings.notePlacement;
+  const placementLeaves:any[]=[];
+  try {
+    plugin.settings.notePlacement='split';
+    await plugin.openMarkdown({type:'file',id:'placement',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),newTab:true},'local',()=>true,view.leaf);
+    const split=app.workspace.activeLeaf;
+    placementLeaves.push(split);
+    check(split?.view.file===placementFile,'Explicit native opening must open the requested Markdown');
+    check(split.parent!==view.leaf.parent,'Split placement with newTab must create a separate tab group');
+    const t3Rect=view.leaf.containerEl.getBoundingClientRect();
+    const noteRect=split.containerEl.getBoundingClientRect();
+    check(t3Rect.width>0 && noteRect.width>0 && noteRect.left>=t3Rect.right-2,'Split note must appear to the right of T3');
+    plugin.settings.notePlacement='tab';
+    await plugin.openMarkdown({type:'file',id:'placement-tab',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),newTab:true},'local',()=>true,view.leaf);
+    const tab=app.workspace.activeLeaf;
+    placementLeaves.push(tab);
+    check(tab?.view.file===placementFile && tab.parent===view.leaf.parent,'Tab placement must create a tab in the T3 group');
+  } finally {
+    for(const leaf of placementLeaves)leaf?.detach();
+    plugin.settings.notePlacement=previousPlacement;
+    await app.vault.delete(placementFile);
+  }
   const returned:string[]=[];
   const origin={leaf:view.leaf,current:()=>true,focus:async()=>{},bridge:{
     beginDraft:async()=>({id:crypto.randomUUID(),text:'original',cwd:app.vault.adapter.getBasePath()}),
@@ -81,5 +104,5 @@ export async function checkCompatibility(app: any) {
     await release();
   }
   await host.plugins.disablePlugin('threecode');
-  return {checks:['plugin load/reload','settings persistence','theme and font resolution','draft metadata','missing component state','native draft Return/Cancel and trash','sandboxed webview','client session recovery','plugin disable']};
+  return {checks:['plugin load/reload','settings persistence','theme and font resolution','draft metadata','missing component state','native Markdown split/tab placement','native draft Return/Cancel and trash','sandboxed webview','client session recovery','plugin disable']};
 }

@@ -32,7 +32,8 @@ export async function openLocalMarkdown(app: App, vaultRoot: string, localEnviro
   }
   if (!isCurrent()) return false;
   if (!existing && anchor) app.workspace.setActiveLeaf(anchor, {focus:false});
-  const leaf = existing ?? (request.newTab || placement === 'tab' ? app.workspace.getLeaf('tab') : app.workspace.getLeaf('split', 'vertical'));
+  // newTab prevents editor reuse; the placement setting chooses where to create it.
+  const leaf = existing ?? (placement === 'tab' ? app.workspace.getLeaf('tab') : app.workspace.getLeaf('split', 'vertical'));
   await leaf.openFile(file, {active:true});
   await app.workspace.revealLeaf(leaf);
   const view = leaf.view;
