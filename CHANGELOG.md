@@ -3,6 +3,7 @@
 ## 0.3.2
 
 - Copy rendered formulas with Obsidian-compatible `$...$` and `$$...$$` delimiters.
+- Fix delayed zoom updates when reduced motion is enabled by disabling unintended transitions across the embedded T3 interface.
 
 ## 0.3.1
 

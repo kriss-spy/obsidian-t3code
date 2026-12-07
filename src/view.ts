@@ -245,7 +245,8 @@ export class T3View extends ItemView {
       // Fonts stay independent. Complete palettes use the versioned client theme API.
       const fontCSS = this.plugin.settings.followAppearance ? await readObsidianFontCSS(this.contentEl.ownerDocument.body) : '';
       if (guest !== this.guest || generation !== this.appearanceGeneration) return;
-      const css = fontCSS + '@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;scroll-behavior:auto!important}}';
+      // A nonzero universal duration activates default transition-property:all during zoom.
+      const css = fontCSS + '@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition:none!important;scroll-behavior:auto!important}}';
       if (css === this.fontCSS) return;
       const key = await guest.insertCSS(css);
       if (guest === this.guest && generation === this.appearanceGeneration) {
