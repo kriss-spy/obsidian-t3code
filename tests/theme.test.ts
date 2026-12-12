@@ -1,8 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { transformSync } from 'esbuild';
 import { readAddedPatchSource } from './patch-source';
-import { translateTheme, contrast } from '../src/theme';
+import { translateTheme } from '../src/theme';
+import { COMPONENT_ASSETS } from '../src/component-release';
+import { paletteViolations } from './theme-invariants';
 const source = {'background-primary':'#202020','background-secondary':'#161616','text-normal':'#dddddd','interactive-accent':'#8855ee'};
 const palette = translateTheme(source,'dark');
 // The role list is the pinned upstream schema, not a separate implementation fixture.
@@ -37,12 +42,70 @@ test('translation supplies the complete pinned role set with readable text and s
   assert.match(pinned,/THEME_COLOR_ROLES/);
   assert.equal(roles.length,61);
   for(const appearance of ['light','dark'] as const){
-    const result=translateTheme({...source,'background-primary':appearance==='light'?'#fafafa':'#202020','text-normal':'#888888'},appearance).colors;
-    assert(Object.values(result).every(color=>/^#[0-9a-f]{6}$/.test(color)));
-    for(const [fg,bg] of [['text','canvas'],['accentForeground','accent'],['codeForeground','codeBackground'],['errorForeground','errorSurface'],['sidebarForeground','sidebar']])assert(contrast(result[fg],result[bg])>=4.5);
+    const result=translateTheme({...source,'background-primary':appearance==='light'?'#fafafa':'#202020','text-normal':'#888888'},appearance);
+    assert.deepEqual(paletteViolations(result),[]);
   }
   assert.throws(()=>translateTheme({...source,'text-normal':'rgb(1,2,3)'},'dark'),/Cannot resolve/);
   assert.throws(()=>translateTheme({},'dark'),/Cannot resolve/);
+});
+test('primary action and input roles remain distinct from canvas for citations and switches',()=>{
+  const obsidianDark = {
+    'background-primary':'#1e1e1e','background-primary-alt':'#242424','background-secondary':'#161616',
+    'background-modifier-border':'#363636','background-modifier-border-hover':'#3f3f3f',
+    'interactive-normal':'#363636','interactive-hover':'#3f3f3f',
+    'interactive-accent':'#8a5cf5','interactive-accent-hover':'#9c75f7',
+    'text-normal':'#dadada','text-muted':'#b3b3b3','text-on-accent':'#ffffff',
+  };
+  const obsidianLight = {
+    'background-primary':'#ffffff','background-primary-alt':'#fafafa','background-secondary':'#f6f6f6',
+    'background-modifier-border':'#e0e0e0','background-modifier-border-hover':'#d4d4d4',
+    'interactive-normal':'#ffffff','interactive-hover':'#f2f2f2',
+    'interactive-accent':'#7c3aed','interactive-accent-hover':'#6d28d9',
+    'text-normal':'#222222','text-muted':'#5c5c5c','text-on-accent':'#ffffff',
+  };
+  for (const [appearance, themeSource] of [['dark', obsidianDark], ['light', obsidianLight]] as const) {
+    const result = translateTheme(themeSource, appearance);
+    assert.deepEqual(paletteViolations(result), []);
+    assert.equal(result.colors.messageAction, themeSource['interactive-accent']);
+    assert.equal(result.colors.messageActionHover, themeSource['interactive-accent-hover']);
+    assert.notEqual(result.colors.input, result.colors.canvas);
+  }
+  const lowContrast = translateTheme({
+    'background-primary':'#202020','background-primary-alt':'#282828','background-modifier-border':'#252525',
+    'interactive-normal':'#262626','interactive-accent':'#2a2a38','text-normal':'#dddddd','text-muted':'#666666',
+  }, 'dark');
+  assert.deepEqual(paletteViolations(lowContrast), []);
+  // Retroma dark exposes a bright --interactive-normal via --color-base-30; composer surfaceRaised must stay readable.
+  const retromaDark = translateTheme({
+    'background-primary':'#0a1a16','background-primary-alt':'#071511','background-secondary':'#05100d',
+    'background-modifier-border':'#8fd6c8','background-modifier-border-hover':'#06120e',
+    'interactive-normal':'#43b39c','interactive-hover':'#3a9d88','interactive-accent':'#2aa198',
+    'text-normal':'#b7d4cc','text-muted':'#a3c2ba','text-faint':'#789890',
+  }, 'dark');
+  assert.deepEqual(paletteViolations(retromaDark), []);
+});
+test('pinned T3 client bundle preserves expected CSS role bindings for citations and switches',(t)=>{
+  const archivePath = path.join(process.cwd(), 'dist', 'components', `t3-core-${COMPONENT_ASSETS.core.version}.json.gz`);
+  if (!existsSync(archivePath)) {
+    t.skip(`Local component archive not present: ${archivePath}`);
+    return;
+  }
+  const archive = JSON.parse(gunzipSync(readFileSync(archivePath)).toString('utf8')) as {
+    files: Array<{ path: string; data: string }>;
+  };
+  const decode = (predicate: (filePath: string) => boolean) => {
+    const entry = archive.files.find(file => predicate(file.path));
+    assert(entry, 'Expected asset in pinned T3 core archive');
+    return Buffer.from(entry.data, 'base64').toString('utf8');
+  };
+  const mainCss = decode(filePath => /^assets\/main-[^/]+\.css$/.test(filePath));
+  assert.match(mainCss, /--primary:var\(--app-theme-message-action\)/);
+  assert.match(mainCss, /--primary-foreground:var\(--app-theme-message-action-foreground\)/);
+  assert.match(mainCss, /--input:var\(--app-theme-input\)/);
+  assert.match(mainCss, /::highlight\(t3-assistant-citation\)\{[^}]*var\(--primary\)/);
+  const switchJs = decode(filePath => /^assets\/switch-[^/]+\.js$/.test(filePath));
+  assert.match(switchJs, /data-checked:bg-primary/);
+  assert.match(switchJs, /data-unchecked:bg-input/);
 });
 test('host retains last palette when disabled and reuses only its unchanged owned definition',()=>{
   const f=fixture();f.host.configure(request(1));const id=f.api.getThemeSnapshot().theme;

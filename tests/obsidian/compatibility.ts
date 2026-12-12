@@ -3,6 +3,7 @@ import path from 'node:path';
 import { attachLocalClient } from '../../src/client-session';
 import { electronHost } from '../../src/electron-host';
 import { readObsidianTheme } from '../../src/theme';
+import { paletteViolations } from '../theme-invariants';
 import { readObsidianFontCSS } from '../../src/fonts';
 import { createGuest } from '../../src/guest';
 
@@ -30,6 +31,8 @@ export async function checkCompatibility(app: any) {
   check(plugin?.settings.formatDraftLinks===true,'Setting must survive reload');
   const palette=readObsidianTheme(document.body);
   check(Object.keys(palette.colors).length===61,'Theme must resolve all palette roles');
+  const violations=paletteViolations(palette);
+  check(violations.length===0,'Theme palette must satisfy contrast invariants: '+violations.join('; '));
   check((await readObsidianFontCSS(document.body)).includes('--font-composer:'),'Fonts must resolve');
   check(typeof (app.metadataCache as any).computeMetadataAsync==='function','Draft metadata parser must exist');
   const parsed=await (app.metadataCache as any).computeMetadataAsync(new TextEncoder().encode('[[Example]]').buffer);
