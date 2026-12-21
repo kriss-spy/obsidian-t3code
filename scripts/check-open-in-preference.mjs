@@ -8,7 +8,7 @@ const [checkout] = process.argv.slice(2);
 if (!checkout) throw Error('Usage: node scripts/check-open-in-preference.mjs <patched T3 checkout>');
 const source = readFileSync(resolve(checkout, 'apps/web/src/components/chat/OpenInPicker.tsx'), 'utf8');
 const storage = new Map();
-let nativeMarkdown = true, accepted = true, canOperate = true, menuDisabled;
+let nativeFile = true, accepted = true, canOperate = true, menuDisabled;
 const nativeCalls = [], editorCalls = [];
 const component = name => name;
 const messages = (text, ...rest) => {
@@ -30,8 +30,11 @@ vm.runInNewContext(code, {
   require(name) {
     if (name === 'react/jsx-runtime') return {jsx, jsxs:jsx, Fragment:'Fragment'};
     if (name === 'react') return {memo:fn=>fn, use:()=>false, useRef:()=>({current:null})};
-    if (name.endsWith('/useObsidianMarkdown')) return {useObsidianMarkdown:()=>nativeMarkdown};
-    if (name.endsWith('/obsidianHost')) return {openObsidianMarkdown:async input=>{nativeCalls.push(input);return accepted;}};
+    if (name.endsWith('/useObsidianMarkdown')) return {useObsidianFile:()=>nativeFile, useObsidianMarkdown:()=>nativeFile};
+    if (name.endsWith('/obsidianHost')) return {
+      openObsidianFile:async input=>{nativeCalls.push(input);return accepted;},
+      openObsidianMarkdown:async input=>{nativeCalls.push(input);return accepted;},
+    };
     if (name.endsWith('/useLocalStorage')) return {useLocalStorage:(key, fallback)=>[storage.get(key) ?? fallback, value=>storage.set(key,value)]};
     if (name.endsWith('/editorPreferences')) return {usePreferredEditor:()=>[storage.get('editor') ?? 'file-manager', value=>storage.set('editor',value)]};
     if (name.endsWith('/editorLabels')) return {editorLabelForPlatform:id=>id};
@@ -96,7 +99,15 @@ assert.equal(editorCalls.length,0);
 canOperate=false;
 assert.equal(primary(render()).props.disabled,false);
 canOperate=true;
-nativeMarkdown=false;
+for (const openInCwd of ['/vault/manual.pdf', '/vault/diagram.png', '/vault/board.canvas', '/vault/tasks.base']) {
+  const fileTree = render({openInCwd, openInLine:undefined});
+  assert.equal(primary(fileTree).props['aria-label'], 'Open in Obsidian');
+  assert.ok(item(fileTree, 'Obsidian'), `Obsidian menu item should appear for ${openInCwd}`);
+  primary(fileTree).props.onClick(); await flush();
+  assert.equal(nativeCalls.at(-1).path, openInCwd);
+  assert.equal(nativeCalls.at(-1).line, undefined);
+}
+nativeFile=false;
 assert.equal(primary(render()).props['aria-label'],'Open file in preferred editor');
 for (const extra of [{openInCwd:'/vault/code.ts'},{openInCwd:'/vault',openInCwdIsFile:false}]) {
   primary(render(extra)).props.onClick(); await flush();
@@ -106,7 +117,7 @@ canOperate=false;
 render();
 assert.equal(menuDisabled,true,'Unsupported files must retain the host permission gate');
 canOperate=true;
-nativeMarkdown=true;
+nativeFile=true;
 assert.equal(primary(render()).props['aria-label'],'Open in Obsidian');
 await item(render(), 'vscode').props.onClick();
 assert.equal(storage.get('editor'),'vscode');

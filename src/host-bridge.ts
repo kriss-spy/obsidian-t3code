@@ -1,5 +1,4 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { canonicalDirectory, containsDirectory } from './scope';
@@ -9,7 +8,7 @@ import type { ReferenceDropTarget } from './references';
 import type { HostPalette } from './theme';
 import { serverOrigin, savedTarget } from './connection';
 import type { Guest } from './guest';
-import { HostSession, HOST_PROTOCOL, ADAPTER_BUILD, SCOPE_COVERAGE, parseHostRequest, T3_REVISION, type FileRequest, type FolderRequest } from './host-contract';
+import { HostSession, HOST_PROTOCOL, ADAPTER_BUILD, SCOPE_COVERAGE, parseHostRequest, T3_REVISION, type FileCheckRequest, type FileRequest, type FolderRequest } from './host-contract';
 
 export class DraftReturnRejected extends Error {}
 
@@ -28,6 +27,7 @@ export class HostBridge {
     private onAliases: (request: AliasRequest) => Promise<SearchEntry[]> = async () => [],
     private onReferences: (token: string) => Promise<string[]> = async () => [],
     private onBrowser: (url: string) => Promise<void> = async () => { throw new Error('System browser opening is unavailable.'); },
+    private onFileCheck: (request: FileCheckRequest) => Promise<boolean> = async () => false,
   ) { this.origin = serverOrigin(origin); }
   private assertCurrent() {
     if (this.closed || new URL(this.guest.getURL()).origin !== this.origin) {
@@ -106,8 +106,8 @@ export class HostBridge {
         }
         if (request.type === 'file-check') {
           let handled = false;
-          if (request.environmentId === this.session.localEnvironmentId && request.route === new URL(this.guest.getURL()).pathname && path.isAbsolute(request.path) && /\.md$/i.test(request.path)) {
-            try { const resolved = await realpath(request.path); handled = /\.md$/i.test(resolved) && (await stat(resolved)).isFile(); } catch { /* Missing files have no native action. */ }
+          if (request.environmentId === this.session.localEnvironmentId && request.route === new URL(this.guest.getURL()).pathname && path.isAbsolute(request.path)) {
+            handled = await this.onFileCheck(request);
           }
           await this.evaluate(`window.t3ObsidianHostV1.reply(${JSON.stringify({id:request.id,generation:this.session.generation,handled})})`);
           continue;

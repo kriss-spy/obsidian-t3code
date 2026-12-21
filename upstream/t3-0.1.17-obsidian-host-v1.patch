@@ -737,13 +737,13 @@ index 67b6339f3..78c79a321 100644
      previous.spoken === next.spoken &&
      previous.copyMarkdown === next.copyMarkdown &&
 diff --git a/apps/web/src/components/chat/OpenInPicker.tsx b/apps/web/src/components/chat/OpenInPicker.tsx
-index 42841a22c..349e2a06c 100644
+index 42841a22c..aca845bed 100644
 --- a/apps/web/src/components/chat/OpenInPicker.tsx
 +++ b/apps/web/src/components/chat/OpenInPicker.tsx
 @@ -1,4 +1,8 @@
  import { useAtomValue } from "@effect/atom-react";
-+import { useObsidianMarkdown } from "~/useObsidianMarkdown";
-+import { openObsidianMarkdown } from "~/obsidianHost";
++import { useObsidianFile } from "~/useObsidianMarkdown";
++import { openObsidianFile } from "~/obsidianHost";
 +import { useLocalStorage } from "../../hooks/useLocalStorage";
 +import * as Schema from "effect/Schema";
  import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -777,7 +777,7 @@ index 42841a22c..349e2a06c 100644
    displayMode?: "toolbar" | "panel";
    fileManagerAction?: FileManagerAction;
  }) {
-+  const nativeMarkdown = useObsidianMarkdown(environmentId, openInCwdIsFile ? openInCwd : null);
++  const nativeFile = useObsidianFile(environmentId, openInCwdIsFile ? openInCwd : null);
    const gt = useGT();
    const messages = useMessages();
    const isPanel = displayMode === "panel";
@@ -786,7 +786,7 @@ index 42841a22c..349e2a06c 100644
    const isHostEditorDenied = remote.mode === "local-exec" && !canOperateHost;
    const canOpenEditor = remote.mode !== "remote-unavailable" && !isHostEditorDenied;
 -  const [menuOpen, setMenuOpen] = useComposerMenuState(isHostEditorDenied);
-+  const cannotChooseEditor = isHostEditorDenied && !nativeMarkdown;
++  const cannotChooseEditor = isHostEditorDenied && !nativeFile;
 +  const [menuOpen, setMenuOpen] = useComposerMenuState(cannotChooseEditor);
    const remoteCapableEditors = useRemoteCapableEditors();
    const [remoteHintSeen, markRemoteHintSeen] = useRemoteOpenHint();
@@ -809,8 +809,8 @@ index 42841a22c..349e2a06c 100644
 +    savePreferredEditor(editor);
 +  };
 +  const openInObsidian = async () => {
-+    if (!nativeMarkdown || !openInCwd) return false;
-+    const opened = await openObsidianMarkdown({
++    if (!nativeFile || !openInCwd) return false;
++    const opened = await openObsidianFile({
 +      environmentId,
 +      path: openInCwd,
 +      line: openInLine,
@@ -819,7 +819,7 @@ index 42841a22c..349e2a06c 100644
 +    if (opened) setPreferObsidian(true);
 +    return opened;
 +  };
-+  const obsidianIsPrimary = nativeMarkdown && preferObsidian;
++  const obsidianIsPrimary = nativeFile && preferObsidian;
 +  const canOpenPrimary =
 +    obsidianIsPrimary || (canOpenEditor && !isEditorUnavailable(preferredEditor));
 +  const openPrimary = () =>
@@ -858,7 +858,7 @@ index 42841a22c..349e2a06c 100644
  
    const editorItems = (
      <>
-+      {nativeMarkdown && openInCwd ? (
++      {nativeFile && openInCwd ? (
 +        <MenuItem
 +          density={presentation === "menu" ? "touch" : "default"}
 +          onClick={() => void openInObsidian()}
@@ -1590,11 +1590,11 @@ index ab622caa3..c858f439b 100644
        "reveal-in-folder",
        "open-with",
 diff --git a/apps/web/src/fileContextMenu.ts b/apps/web/src/fileContextMenu.ts
-index 02c29450c..6c2d2792f 100644
+index 02c29450c..5f545e232 100644
 --- a/apps/web/src/fileContextMenu.ts
 +++ b/apps/web/src/fileContextMenu.ts
 @@ -1,3 +1,4 @@
-+import { verifyObsidianMarkdown, openObsidianMarkdown } from "./obsidianHost";
++import { verifyObsidianFile, openObsidianFile } from "./obsidianHost";
  import {
    AuthOrchestrationOperateScope,
    buildRemoteOpenUrl,
@@ -1611,7 +1611,7 @@ index 02c29450c..6c2d2792f 100644
      if (absolutePath === null || environmentId === null) return;
  
 +    if (action === "open-in-obsidian") {
-+      await openObsidianMarkdown({ environmentId, path: absolutePath, newTab: false });
++      await openObsidianFile({ environmentId, path: absolutePath, newTab: false });
 +      return;
 +    }
      const reveal = action === "reveal-in-folder";
@@ -1631,7 +1631,7 @@ index 02c29450c..6c2d2792f 100644
 +        resolve,
 +      }),
 +    ];
-+    if (absolutePath && (await verifyObsidianMarkdown(environmentId, absolutePath))) {
++    if (!target.isDirectory && absolutePath && (await verifyObsidianFile(environmentId, absolutePath))) {
 +      const native: ContextMenuItem<FileContextMenuAction> = {
 +        id: "open-in-obsidian",
 +        label: resolve(msg("Obsidian")),
@@ -1951,10 +1951,10 @@ index 21a4ca668..6e42b8715 100644
  const cloudConfig = resolveCloudPublicConfig();
 diff --git a/apps/web/src/obsidianHost.ts b/apps/web/src/obsidianHost.ts
 new file mode 100644
-index 000000000..00cdd26d4
+index 000000000..616fe9df3
 --- /dev/null
 +++ b/apps/web/src/obsidianHost.ts
-@@ -0,0 +1,756 @@
+@@ -0,0 +1,757 @@
 +// Opt-in host protocol; ordinary browser and desktop clients retain their existing behavior.
 +const SCOPE_COVERAGE = [
 +  "active",
@@ -2556,9 +2556,10 @@ index 000000000..00cdd26d4
 +    path: `/${encodeURIComponent(env)}/${encodeURIComponent(threadId)}`,
 +  });
 +}
-+export function canOpenObsidianMarkdown(env: string | null) {
++export function canOpenObsidianFile(env: string | null) {
 +  return embedded && initialized && env === environmentId;
 +}
++export const canOpenObsidianMarkdown = canOpenObsidianFile;
 +export async function openObsidianExternal(url: string): Promise<boolean> {
 +  if (!embedded || !initialized) return false;
 +  try {
@@ -2573,7 +2574,7 @@ index 000000000..00cdd26d4
 +    return false;
 +  }
 +}
-+export async function openObsidianMarkdown(input: {
++export async function openObsidianFile(input: {
 +  environmentId: string | null;
 +  path: string;
 +  line?: number | undefined;
@@ -2584,7 +2585,6 @@ index 000000000..00cdd26d4
 +    !embedded ||
 +    !initialized ||
 +    input.environmentId !== environmentId ||
-+    !/\.md$/i.test(input.path) ||
 +    !absoluteHostPath(input.path)
 +  )
 +    return false;
@@ -2594,6 +2594,7 @@ index 000000000..00cdd26d4
 +    return false;
 +  }
 +}
++export const openObsidianMarkdown = openObsidianFile;
 +
 +export async function openObsidianFolder(input: {
 +  environmentId: string | null;
@@ -2609,9 +2610,8 @@ index 000000000..00cdd26d4
 +  }
 +}
 +
-+export async function verifyObsidianMarkdown(env: string | null, path: string): Promise<boolean> {
-+  if (!canOpenObsidianMarkdown(env) || !absoluteHostPath(path) || !/\.md$/i.test(path))
-+    return false;
++export async function verifyObsidianFile(env: string | null, path: string): Promise<boolean> {
++  if (!canOpenObsidianFile(env) || !absoluteHostPath(path)) return false;
 +  const route = location.pathname;
 +  try {
 +    return (
@@ -2622,6 +2622,7 @@ index 000000000..00cdd26d4
 +    return false;
 +  }
 +}
++export const verifyObsidianMarkdown = verifyObsidianFile;
 +
 +let aliasRevision = 0;
 +const aliasListeners = new Set<() => void>();
@@ -3567,21 +3568,21 @@ index 29901a9e9..9c263e680 100644
    if (!root?.style) return;
 diff --git a/apps/web/src/useObsidianMarkdown.ts b/apps/web/src/useObsidianMarkdown.ts
 new file mode 100644
-index 000000000..bdcdb0ce6
+index 000000000..c2f3a305c
 --- /dev/null
 +++ b/apps/web/src/useObsidianMarkdown.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,21 @@
 +import { useEffect, useState } from "react";
-+import { verifyObsidianMarkdown } from "./obsidianHost";
++import { verifyObsidianFile } from "./obsidianHost";
 +
-+export function useObsidianMarkdown(env: string | null, path: string | null) {
++export function useObsidianFile(env: string | null, path: string | null) {
 +  const [verified, setVerified] = useState<string | null>(null);
 +  const key = JSON.stringify([env, path]);
 +  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- validates the native file target against the local host filesystem
 +  useEffect(() => {
 +    let current = true;
 +    if (path)
-+      void verifyObsidianMarkdown(env, path).then((ok) => {
++      void verifyObsidianFile(env, path).then((ok) => {
 +        if (current) setVerified(ok ? key : null);
 +      });
 +    return () => {
@@ -3590,6 +3591,8 @@ index 000000000..bdcdb0ce6
 +  }, [env, path, key]);
 +  return verified === key;
 +}
++
++export const useObsidianMarkdown = useObsidianFile;
 diff --git a/packages/client-runtime/src/connection/supervisor.ts b/packages/client-runtime/src/connection/supervisor.ts
 index 1658b7d4f..f82aced53 100644
 --- a/packages/client-runtime/src/connection/supervisor.ts

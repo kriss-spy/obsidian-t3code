@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { openLocalMarkdown as OpenLocalMarkdown } from '../src/navigation';
+import type { canOpenLocalFile as CanOpenLocalFile, openLocalFile as OpenLocalFile, openLocalMarkdown as OpenLocalMarkdown } from '../src/navigation';
 
 const nativeRequire = createRequire(import.meta.url);
 const bundle = buildSync({entryPoints:['src/navigation.ts'],bundle:true,write:false,platform:'node',format:'cjs',external:['obsidian']}).outputFiles[0].text;
-const module = {exports:{} as {openLocalMarkdown:typeof OpenLocalMarkdown}};
+const module = {exports:{} as {canOpenLocalFile:typeof CanOpenLocalFile;openLocalFile:typeof OpenLocalFile;openLocalMarkdown:typeof OpenLocalMarkdown}};
 class MarkdownView { file: { path: string } | null = null; getState() { return { file: this.file?.path }; } }
 class WorkspaceTabs { constructor(public parent: unknown = null) {} }
 new Function('require','module','exports',bundle)(
@@ -311,4 +311,102 @@ test('split placement still creates a separate split for each new note', async (
     assert.notEqual(h.leaves[2].parent, h.anchorGroup);
     assert.notEqual(h.leaves[1].parent, h.leaves[2].parent);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('canOpenLocalFile and openLocalFile support registered vault viewers and reject unsupported or outside-vault files', async () => {
+  const base = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  const vault = path.join(base, 'vault');
+  const outside = path.join(base, 'vault-backup');
+  try {
+    await mkdir(vault, {recursive:true});
+    await mkdir(outside, {recursive:true});
+    const supported = ['note.md', 'manual.pdf', 'diagram.PNG', 'board.canvas', 'tasks.base', 'sketch.excalidraw'];
+    for (const name of supported) await writeFile(path.join(vault, name), 'data');
+    await writeFile(path.join(vault, 'code.ts'), 'export {};');
+    await writeFile(path.join(vault, 'temp.t3draft'), 'draft');
+    await writeFile(path.join(vault, 'unindexed.pdf'), 'hidden');
+    await mkdir(path.join(vault, 'folder.md'));
+    await writeFile(path.join(outside, 'secret.pdf'), 'secret');
+    await writeFile(path.join(outside, 'external.md'), '# External');
+    await symlink(path.join(outside, 'secret.pdf'), path.join(vault, 'escape.pdf'));
+    await symlink(path.join(vault, 'code.ts'), path.join(vault, 'fake.md'));
+
+    const files = new Map(supported.map(name => [name, {path:name, extension:path.extname(name).slice(1).toLowerCase()}]));
+    const registry: Record<string, string> = {md:'markdown', pdf:'pdf', png:'image', canvas:'canvas', base:'bases', excalidraw:'excalidraw', t3draft:'markdown'};
+    const opened: Array<{file:unknown;state:unknown}> = [];
+    let readCalls = 0;
+    const leaf = {view:{}, openFile:async (file:unknown, state:unknown) => {opened.push({file, state});}};
+    const app = {
+      viewRegistry:{getTypeByExtension:(ext:string) => registry[ext] ?? null},
+      vault:{
+        getFileByPath:(rel:string) => files.get(rel) ?? null,
+        read:async () => {readCalls++; return '';},
+      },
+      workspace:{
+        iterateAllLeaves:() => {},
+        getLeaf:() => leaf,
+        revealLeaf:async () => {},
+      },
+    };
+
+    for (const name of supported) {
+      const full = path.join(vault, name);
+      assert.equal(await module.exports.canOpenLocalFile(app as any, vault, 'local', full), true, `should allow ${name}`);
+      assert.equal(await module.exports.openLocalFile(app as any, vault, 'local', {
+        type:'file', id:'1', generation:'g', environmentId:'local', path:full, line:5, newTab:true,
+      }), true, `should open ${name}`);
+    }
+    assert.equal(readCalls, 1, 'only Markdown files should read text for line positioning');
+    assert.equal(opened.length, supported.length);
+    assert.deepEqual(opened[1]!.state, {active:true}, 'non-Markdown files should open without Markdown editor state');
+
+    for (const rejected of [
+      path.join(vault, 'code.ts'),
+      path.join(vault, 'temp.t3draft'),
+      path.join(vault, 'unindexed.pdf'),
+      path.join(vault, 'folder.md'),
+      path.join(vault, 'missing.pdf'),
+      path.join(outside, 'secret.pdf'),
+      path.join(outside, 'external.md'),
+      path.join(vault, 'escape.pdf'),
+      path.join(vault, 'fake.md'),
+      'note.md',
+    ]) {
+      assert.equal(await module.exports.canOpenLocalFile(app as any, vault, 'local', rejected), false, `should reject check for ${rejected}`);
+      assert.equal(await module.exports.openLocalFile(app as any, vault, 'local', {
+        type:'file', id:'1', generation:'g', environmentId:'local', path:rejected, newTab:false,
+      }), false, `should reject open for ${rejected}`);
+    }
+    assert.equal(await module.exports.canOpenLocalFile(app as any, vault, 'local', path.join(vault, 'manual.pdf'), 'remote'), false);
+
+    delete registry.canvas;
+    assert.equal(await module.exports.canOpenLocalFile(app as any, vault, 'local', path.join(vault, 'board.canvas')), false, 'unregistered extensions should be rejected');
+  } finally {await rm(base, {recursive:true, force:true});}
+});
+
+test('openLocalFile reuses an existing non-Markdown leaf when newTab is false', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  try {
+    const filename = path.join(root, 'manual.pdf');
+    await writeFile(filename, '%PDF-1.7');
+    const file = {path:'manual.pdf', extension:'pdf'};
+    const calls: string[] = [];
+    const existingLeaf = {
+      view:{file, getState:() => ({file:'manual.pdf'})},
+      openFile:async () => {calls.push('reuse-open');},
+    };
+    const app = {
+      viewRegistry:{getTypeByExtension:(ext:string) => ext === 'pdf' ? 'pdf' : null},
+      vault:{getFileByPath:() => file},
+      workspace:{
+        iterateAllLeaves:(cb:(leaf:unknown) => void) => cb(existingLeaf),
+        getLeaf:() => {calls.push('create'); return existingLeaf;},
+        revealLeaf:async (target:unknown) => {calls.push(target === existingLeaf ? 'reveal-existing' : 'reveal-other');},
+      },
+    };
+    assert.equal(await module.exports.openLocalFile(app as any, root, 'local', {
+      type:'file', id:'1', generation:'g', environmentId:'local', path:filename, newTab:false,
+    }), true);
+    assert.deepEqual(calls, ['reuse-open', 'reveal-existing']);
+  } finally {await rm(root, {recursive:true, force:true});}
 });
