@@ -2,17 +2,17 @@
 import type { ComponentAsset } from './components';
 export const COMPONENT_ASSETS: Record<'core' | 'fonts', ComponentAsset> = {
   "core": {
-    "version": "0.3.2",
+    "version": "0.4.0",
     "kind": "core",
-    "url": "https://github.com/kriss-spy/obsidian-t3code/releases/download/components-0.3.2/t3-core-0.3.2.json.gz",
-    "sha256": "21906aa9fa53713c506519edfb6ee4e5b261f623d98c0a34d67fa13582bc0572",
-    "bytes": 27374528
+    "url": "https://github.com/kriss-spy/obsidian-t3code/releases/download/components-0.4.0/t3-core-0.4.0.json.gz",
+    "sha256": "cc81a99b55904d88d6a76c7d6a680d69cb01f45c557a7498c80ae654a23ddc4d",
+    "bytes": 27374682
   },
   "fonts": {
-    "version": "0.3.2",
+    "version": "0.4.0",
     "kind": "fonts",
-    "url": "https://github.com/kriss-spy/obsidian-t3code/releases/download/components-0.3.2/t3-fonts-0.3.2.json.gz",
-    "sha256": "acaa359c7f3b8ccab67c2701c074bbfeab8076673dd6fd0dcc24ee58a1b3b50b",
-    "bytes": 1403039
+    "url": "https://github.com/kriss-spy/obsidian-t3code/releases/download/components-0.4.0/t3-fonts-0.4.0.json.gz",
+    "sha256": "41ac4d39aa451f12a5b176d5db2c317aabcade92273a8fec8511e057c8ff2a12",
+    "bytes": 1403037
   }
 };

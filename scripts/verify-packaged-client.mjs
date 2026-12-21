@@ -4,7 +4,7 @@ import path from 'node:path';
 const [directory]=process.argv.slice(2);
 if(!directory)throw Error('Supply the extracted web directory.');
 const manifestText=await readFile(path.join(directory,'obsidian-host-client.json'),'utf8');
-const expected='2dacbf082a29eded44685762503875a7ba5881504a9a5bf9cd71d67858d17a45';
+const expected='5b8562f1d73c4cbe7e9167207265070fdd2d4b25f85640add220ea4da380651c';
 if(createHash('sha256').update(manifestText).digest('hex')!==expected)throw Error('Wrong client manifest.');
 const manifest=JSON.parse(manifestText);
 for(const file of manifest.files){
