@@ -136,3 +136,29 @@ test('file-check requests verify route, environment and absolute path before del
   assert.deepEqual(checked, ['/vault/manual.pdf', '/vault/manual.pdf']);
   bridge.close();
 });
+
+test('openThread validates local environment and delegates to guest navigator when available', async () => {
+  const session = new HostSession('/vault', 'env-local');
+  const calls: string[] = [];
+  let supportsOpenThread = true;
+  const guest = {
+    getURL: () => 'http://127.0.0.1:3773/',
+    executeJavaScript: async (code: string) => {
+      calls.push(code);
+      return supportsOpenThread;
+    },
+  };
+  const bridge = new HostBridge(guest, 'http://127.0.0.1:3773', session, async () => false);
+  assert.equal(await bridge.openThread('env-local', 'thread-1'), true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /openThread\(/);
+  assert.match(calls[0], /"environmentId":"env-local"/);
+  assert.match(calls[0], /"threadId":"thread-1"/);
+
+  await assert.rejects(bridge.openThread('env-other', 'thread-1'), /different T3 environment/);
+  assert.equal(calls.length, 1);
+
+  supportsOpenThread = false;
+  assert.equal(await bridge.openThread('env-local', 'thread-2'), false);
+  bridge.close();
+});
