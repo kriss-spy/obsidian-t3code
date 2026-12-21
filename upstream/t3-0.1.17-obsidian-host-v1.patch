@@ -1,5 +1,5 @@
 diff --git a/apps/web/index.html b/apps/web/index.html
-index 051e3090a..2909e08eb 100644
+index 2326e0f1f..9cc947fe5 100644
 --- a/apps/web/index.html
 +++ b/apps/web/index.html
 @@ -1,6 +1,7 @@
@@ -15,21 +15,21 @@ new file mode 100644
 index 000000000..7a22542ec
 --- /dev/null
 +++ b/apps/web/public/obsidian-extra-fonts.css
-@@ -0,0 +1,1 @@
+@@ -0,0 +1 @@
 +/* Optional fonts are installed from the Obsidian plugin settings. */
 diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
-index f6062475a..9b592bf12 100644
+index f99661965..d809ab13c 100644
 --- a/apps/web/src/components/ChatMarkdown.tsx
 +++ b/apps/web/src/components/ChatMarkdown.tsx
-@@ -200,6 +200,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
- import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
+@@ -205,6 +205,7 @@ import {
  import { textDirection } from "~/textDirection";
  import { useOpenLink } from "../browser/useOpenLink";
+ import { loopbackWebPort, useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 +import { isObsidianEmbedded } from "../obsidianHost";
  import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
  import { isPreviewAvailableFor } from "../browser/previewRuntime";
- import {
-@@ -960,6 +961,7 @@ function useChatMarkdownState({
+ import { isPreviewSupportedInRuntime } from "../previewStateStore";
+@@ -1302,6 +1303,7 @@ function useChatMarkdownState(
          workspaceRelativePath={fileLinkMeta.workspaceRelativePath}
          panelPath={isAppBundle ? null : panelPath}
          line={fileLinkMeta.line}
@@ -37,26 +37,30 @@ index f6062475a..9b592bf12 100644
          label={fileLinkLabel(
            {
              path: fileLinkMeta.filePath,
-@@ -1359,7 +1361,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
-               }) !== "app"
-             ) {
-               // Open desktop Alt-clicks before Chromium downloads them so link routers can read the held key.
--              if (isElectron && event.altKey) {
-+              if ((isElectron && event.altKey) || (isObsidianEmbedded() && faviconHost !== null)) {
+@@ -1835,7 +1837,8 @@ const CHAT_MARKDOWN_COMPONENTS = {
+               // Localhost links too, on every client: the environment's loopback may be another machine's.
+               if (
+                 (isElectron && (event.altKey || isLocalEditorFileHref(href))) ||
+-                loopbackWebPort(href) !== null
++                loopbackWebPort(href) !== null ||
++                (isObsidianEmbedded() && faviconHost !== null)
+               ) {
                  event.preventDefault();
                  event.stopPropagation();
-                 void readLocalApi()
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 128f3b16d..68d178da7 100644
+index b44df176c..f7f0df6bc 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -1,3 +1,5 @@
+@@ -2,6 +2,8 @@ import {
+   composerRequiresModifier,
+   composerShortcutEmpty,
+ } from "@t3tools/client-runtime/composer-shortcut-context";
 +import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 +import { registerObsidianComposer } from "../obsidianHost";
- import { m } from "../i18n/messages";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
- import { useGT, useMessages } from "gt-react";
-@@ -1881,6 +1883,38 @@ export default function ChatView(props: ChatViewProps) {
+ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+ import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
+@@ -2295,6 +2297,38 @@ export default function ChatView(props: ChatViewProps) {
  
    const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
      useComposerFocus(composerRef);
@@ -96,15 +100,15 @@ index 128f3b16d..68d178da7 100644
      canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
    const onInterrupt = async () => {
 diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
-index 3349902ae..7b183c687 100644
+index f673e1e07..ac1b0b097 100644
 --- a/apps/web/src/components/CommandPalette.tsx
 +++ b/apps/web/src/components/CommandPalette.tsx
 @@ -1,3 +1,4 @@
 +import { isObsidianEmbedded } from "../obsidianHost";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
- import { decodeMsg, msg, T, useGT, useMessages, Var } from "gt-react";
- import { m, type MessageResolver } from "../i18n/messages";
-@@ -1929,7 +1930,7 @@ function OpenCommandPaletteDialog(props: {
+ import { msg, T, useGT, useMessages, Var } from "gt-react";
+ import { type MessageResolver } from "../i18n/messages";
+@@ -2271,7 +2272,7 @@ function OpenCommandPaletteDialog(props: {
                    linkedThreadSearch.linkedThreads.environmentId,
                    linkedThreadRefs,
                    hiddenKeys,
@@ -113,8 +117,67 @@ index 3349902ae..7b183c687 100644
                  ),
                  query: linkedThreadSearch.query,
                  icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+diff --git a/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx b/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx
+index 33bc0dbea..1e166fdc0 100644
+--- a/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx
++++ b/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx
+@@ -35,6 +35,12 @@ import {
+   type ComposerPromptEditorProps,
+ } from "./ComposerPromptEditorTiptap";
+ 
++const embeddedHost = vi.hoisted(() => ({ enabled: false }));
++vi.mock(import("../obsidianHost"), async (original) => ({
++  ...(await original()),
++  isObsidianEmbedded: () => embeddedHost.enabled,
++}));
++
+ vi.mock(import("../state/server"), async (original) => {
+   const { Atom } = await import("effect/reactivity");
+   const { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } =
+@@ -130,6 +136,29 @@ function editorIn(container: HTMLElement) {
+   return element.editor;
+ }
+ 
++it.each([false, true])("preserves used Escape and releases unused Escape only in Obsidian (%s)", async (embedded) => {
++  embeddedHost.enabled = embedded;
++  try {
++    let handled = false;
++    const onCommandKeyDown = vi.fn(() => handled);
++    await using screen = await render(composer("Draft", true, [], undefined, onCommandKeyDown));
++    const editor = editorIn(screen.container);
++    await act(() => editor.view.focus());
++    for (const consumed of [false, true]) {
++      handled = consumed;
++      onCommandKeyDown.mockClear();
++      const event = new KeyboardEvent("keydown", {
++        key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true,
++      });
++      await act(() => editor.view.dom.dispatchEvent(event));
++      expect(onCommandKeyDown).toHaveBeenCalledTimes(1);
++      expect(event.defaultPrevented).toBe(consumed || !embedded);
++    }
++  } finally {
++    embeddedHost.enabled = false;
++  }
++});
++
+ async function mountEditor(...props: Parameters<typeof composer>) {
+   await using stack = new AsyncDisposableStack();
+   const screen = stack.use(await render(composer(...props)));
+diff --git a/apps/web/src/components/ComposerPromptEditorTiptap.tsx b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
+index faa597f3e..b5add6d59 100644
+--- a/apps/web/src/components/ComposerPromptEditorTiptap.tsx
++++ b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
+@@ -5,6 +5,7 @@ import { useAtomValue } from "@effect/atom-react";
+ import { documentChipKindForFileName } from "~/pierre-icons";
+ import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
+ import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
++import { isObsidianEmbedded } from "../obsidianHost";
+ import {
+   Extension,
+   findChildren,
 diff --git a/apps/web/src/components/NoProjectsHero.tsx b/apps/web/src/components/NoProjectsHero.tsx
-index cea7285d7..b601dfdd1 100644
+index 3caafef60..a03a6dcd4 100644
 --- a/apps/web/src/components/NoProjectsHero.tsx
 +++ b/apps/web/src/components/NoProjectsHero.tsx
 @@ -1,3 +1,7 @@
@@ -130,7 +193,7 @@ index cea7285d7..b601dfdd1 100644
  export function NoProjectsHero() {
    const gt = useGT();
 +  const scopeRevision = useAtomValue(hostScopeRevision);
-   const contentArea = workspaceAreaProps("home", 1, gt("Home"));
+   const contentArea = workspaceAreaProps("home", 1, gt`Home`);
    const primaryEnvironmentId = usePrimaryEnvironmentId();
 -  const { scratchEnvironmentId, startScratchThread } = useScratchProject();
 +  const { scratchEnvironmentId, startScratchThread, scratchWorkspaceRootFor } = useScratchProject();
@@ -159,8 +222,8 @@ index cea7285d7..b601dfdd1 100644
                <EmptyDescription>
 -                {scratchTargetEnvironmentId === null
 +                {!canStartScratch
-                   ? gt("Add a project to start your first thread.")
-                   : gt("Add a project, or start without one.")}
+                   ? gt`Add a project to start your first thread.`
+                   : gt`Add a project, or start without one.`}
                </EmptyDescription>
 +              {isObsidianEmbedded() ? <ObsidianVaultSetup /> : null}
                <div className="mt-6 flex justify-center gap-2">
@@ -364,36 +427,26 @@ index 000000000..7762b1644
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 86a2d04c5..cd502782d 100644
+index 00df0acc5..c1669609d 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -1,3 +1,4 @@
 +import { useObsidianDraftFilter } from "../state/obsidianScope";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
- import { msg, T, useGT, useMessages } from "gt-react";
- import { m } from "../i18n/messages";
-@@ -1201,9 +1202,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
-       : { projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId) },
-   );
-   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
-+  const allowedDraft = useObsidianDraftFilter();
-   const visibleDraftSessionCount = useComposerDraftStore((store) => {
-     let count = 0;
-     for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
-+      if (!allowedDraft(session)) continue;
-       if (session.promotedTo != null) {
-         continue;
-       }
+ import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
+ import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
-index e2801c97d..6165b904a 100644
+index eb9805034..022c2e16d 100644
 --- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
 +++ b/apps/web/src/components/ThreadNotificationCoordinator.tsx
-@@ -1,3 +1,4 @@
+@@ -1,5 +1,6 @@
+ import { getMessages, msg, mSource } from "gt-react";
+ import type { MessageResolver } from "../i18n/messages";
 +import { isObsidianEmbedded } from "../obsidianHost";
- import { msg } from "gt-react";
- import { m } from "../i18n/messages";
  import {
-@@ -111,9 +112,10 @@ export function startThreadNotifications(
+   type EnvironmentThreadShell,
+   type PendingSubagentRequest,
+@@ -149,9 +150,10 @@ export function startThreadNotifications(
    // one whose thread left the live list (archived) cannot be judged, so it closes too.
    const closeHiddenPending = () => {
      const hidden = registry.get(environmentThreadShells.hiddenThreadKeysAtom);
@@ -404,11 +457,11 @@ index e2801c97d..6165b904a 100644
 +      isObsidianEmbedded() || registry.get(environmentThreadShells.anyEnvironmentHidingAtom)
 +        ? new Set(registry.get(environmentThreadShells.threadRefsAtom).map(threadKey))
 +        : null;
-     const shouldClose = (key: string) => hidden.has(key) || (live !== null && !live.has(key));
-     closeToasts(shouldClose);
-     const count = pending.size;
-@@ -136,6 +138,13 @@ export function startThreadNotifications(
-     kind: ThreadNotificationKind,
+     const shouldClose = (key: string) => {
+       const ref = parseThreadKey(key);
+       const state = watched.get(ref.environmentId)?.previous.get(ref.threadId);
+@@ -183,6 +185,13 @@ export function startThreadNotifications(
+     m: MessageResolver,
    ) => {
      const { thread, status } = state;
 +    if (
@@ -419,10 +472,10 @@ index e2801c97d..6165b904a 100644
 +    )
 +      return;
      if (
+       !inProjectScope(environmentId, thread) ||
        registry
-         .get(environmentThreadShells.hiddenThreadKeysAtom)
 diff --git a/apps/web/src/components/ThreadRouteView.tsx b/apps/web/src/components/ThreadRouteView.tsx
-index 5217b068f..b51808d75 100644
+index 97bbc3c94..7360a98db 100644
 --- a/apps/web/src/components/ThreadRouteView.tsx
 +++ b/apps/web/src/components/ThreadRouteView.tsx
 @@ -1,3 +1,5 @@
@@ -431,7 +484,7 @@ index 5217b068f..b51808d75 100644
  import { useAtomValue } from "@effect/atom-react";
  import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
  import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-@@ -51,7 +53,7 @@ function useOpenThreadFamily(threadRef: ScopedThreadRef | null, missing: boolean
+@@ -81,7 +83,7 @@ export function useThreadLoadFailure(
   * promotion runs in the draft store; this only follows the redirect it leaves behind.
   * `background` keeps the thread mounted, inert and in place under Settings or Usage.
   */
@@ -440,8 +493,8 @@ index 5217b068f..b51808d75 100644
    target,
    background = false,
  }: {
-@@ -236,3 +238,13 @@ export function ThreadRouteView({
-     </SidebarInset>
+@@ -315,3 +317,13 @@ function UnreachableEnvironmentState() {
+     </Empty>
    );
  }
 +
@@ -455,10 +508,10 @@ index 5217b068f..b51808d75 100644
 +  );
 +}
 diff --git a/apps/web/src/components/ThreadTerminalDrawer.tsx b/apps/web/src/components/ThreadTerminalDrawer.tsx
-index 54ae776e1..ca9098e8e 100644
+index 2dbaa8f64..f255909fe 100644
 --- a/apps/web/src/components/ThreadTerminalDrawer.tsx
 +++ b/apps/web/src/components/ThreadTerminalDrawer.tsx
-@@ -323,8 +323,16 @@ function readThemeColor(styles: CSSStyleDeclaration, variable: string, fallback:
+@@ -347,8 +347,16 @@ function readThemeColor(styles: CSSStyleDeclaration, variable: string, fallback:
    return normalizeComputedColor(styles.getPropertyValue(variable), fallback);
  }
  
@@ -476,7 +529,7 @@ index 54ae776e1..ca9098e8e 100644
    return trimmed.length > 0 ? { family: trimmed, size } : { size };
  }
  
-@@ -714,6 +722,16 @@ function TerminalSessionViewport({
+@@ -785,6 +793,16 @@ function TerminalSessionViewport({
      void terminalRef.current?.setFont(terminalFontOptions(terminalFontFamily, terminalFontSize));
    }, [terminalFontFamily, terminalFontSize]);
  
@@ -493,7 +546,7 @@ index 54ae776e1..ca9098e8e 100644
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates the Ghostty terminal in the mount node and subscribes it to the terminal session
    useEffect(() => {
      const mount = containerRef.current;
-@@ -759,8 +777,12 @@ function TerminalSessionViewport({
+@@ -835,8 +853,12 @@ function TerminalSessionViewport({
        terminal.input.readOnly = !hasTerminalWriteAccess();
        // Reapply font settings hydrated during loading, when terminalRef was null.
        const currentFont = terminalFontRef.current;
@@ -509,15 +562,15 @@ index 54ae776e1..ca9098e8e 100644
        const latestSession = readTerminalSession();
        terminal.setSharedGrid(latestSession.grid);
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 603edc067..24549cbb8 100644
+index 48e856149..b92868386 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -1,3 +1,4 @@
 +import { obsidianReferenceDrag, dropObsidianReferences } from "~/obsidianHost";
  import { copySnapshot } from "./copySnapshot";
- import { VoiceInputSetup } from "./VoiceInputSetup";
- import { useComposerTypingGuard } from "./useComposerTypingGuard";
-@@ -301,6 +302,9 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
+ import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
+ import { voiceMessageDuration } from "@t3tools/shared/speech";
+@@ -404,6 +405,9 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
  }
  
  export interface ChatComposerHandle {
@@ -527,7 +580,7 @@ index 603edc067..24549cbb8 100644
    focusAtEnd: () => void;
    focusAt: (cursor: number) => void;
    addDroppedFiles: (files: File[]) => void;
-@@ -3099,6 +3103,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4397,6 +4401,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    useImperativeHandle(
      composerRef,
      () => ({
@@ -549,7 +602,7 @@ index 603edc067..24549cbb8 100644
        focusAtEnd: () => {
          composerEditorRef.current?.focusAtEnd();
        },
-@@ -3321,6 +3340,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4694,6 +4713,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
        },
      }),
      [
@@ -561,9 +614,9 @@ index 603edc067..24549cbb8 100644
 +      attachmentTargetKey,
 +      getComposerDraft,
        activeThread,
+       activeThreadId,
        addComposerAttachments,
-       addComposerFoldersStable,
-@@ -3461,6 +3487,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4875,6 +4901,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
          composerMentionDragHandlers.onDragEnter(event);
        }}
        onDragOverCapture={(event) => {
@@ -571,7 +624,7 @@ index 603edc067..24549cbb8 100644
          if (isInsideRestingComposerControlScope(event.target)) return;
          composerMentionDragHandlers.onDragOver(event);
        }}
-@@ -3469,6 +3496,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4883,6 +4910,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
          onComposerMentionDragLeaveCapture(event);
        }}
        onDropCapture={(event) => {
@@ -580,34 +633,35 @@ index 603edc067..24549cbb8 100644
          composerMentionDragHandlers.onDrop(event);
        }}
 diff --git a/apps/web/src/components/chat/MarkdownFileLink.tsx b/apps/web/src/components/chat/MarkdownFileLink.tsx
-index 8e91e1ef7..6e57dc3df 100644
+index 67b6339f3..78c79a321 100644
 --- a/apps/web/src/components/chat/MarkdownFileLink.tsx
 +++ b/apps/web/src/components/chat/MarkdownFileLink.tsx
-@@ -1,3 +1,4 @@
+@@ -1,4 +1,5 @@
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 +import { openObsidianMarkdown, openObsidianFolder, canOpenObsidianMarkdown } from "../../obsidianHost";
  import { useNativeFileDrag } from "../../useNativeFileDrag";
+ import { useFileMetadata } from "../../hooks/useFileMetadata";
  import { useAssetUrlState } from "../../assets/assetUrls";
- import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-@@ -38,6 +39,7 @@ interface MarkdownFileLinkProps {
+@@ -43,6 +44,7 @@ interface MarkdownFileLinkProps {
    workspaceRelativePath: string | null;
    panelPath: string | null;
    line?: number | undefined;
 +  column?: number | undefined;
    label: string;
-   copyMarkdown: string;
-   theme: "light" | "dark";
-@@ -64,6 +66,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
+   /** Whether read aloud says this chip's file, rather than passing over it. */
+   spoken: boolean;
+@@ -76,6 +78,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
    workspaceRelativePath,
    panelPath,
    line,
 +  column,
    label,
+   spoken,
    copyMarkdown,
-   theme,
-@@ -80,6 +83,25 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
- }: MarkdownFileLinkProps) {
+@@ -98,6 +101,25 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
    const gt = useGT();
    const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
+   const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
 +  const canOpenInObsidian = canOpenObsidianMarkdown(environmentId) && /\.md$/i.test(iconPath);
 +  const handleOpenInObsidian = async (newTab: boolean): Promise<boolean> => {
 +    if (!canOpenInObsidian) return false;
@@ -630,17 +684,17 @@ index 8e91e1ef7..6e57dc3df 100644
    const handleOpenInEditor = () => {
      if (!onOpen) {
        return;
-@@ -258,6 +280,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
-       const copyItems = markdownFileCopyMenuItems({ targetPath, workspaceRelativePath });
+@@ -269,6 +291,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
+       const openInDiff = resolveOpenInDiff?.() ?? null;
        const clicked = await api.contextMenu.show(
          [
 +          ...(canOpenInObsidian
-+            ? ([{ id: "open-in-obsidian", label: gt("Open in default app") }] as const)
++            ? ([{ id: "open-in-obsidian", label: gt`Open in default app` }] as const)
 +            : []),
-           ...(onOpenMedia ? ([{ id: "preview-media", label: gt("Preview media") }] as const) : []),
+           ...(onOpenMedia ? ([{ id: "preview-media", label: gt`Preview media` }] as const) : []),
+           ...(openInDiff ? ([{ id: "open-in-diff", label: gt`Open diff` }] as const) : []),
            ...(onOpen ? ([{ id: "open", label: openInEditorMenuLabel }] as const) : []),
-           ...(onOpenInBrowser
-@@ -270,6 +295,10 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
+@@ -287,6 +312,10 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
          source,
        );
  
@@ -651,40 +705,43 @@ index 8e91e1ef7..6e57dc3df 100644
        if (clicked === "preview-media") {
          onOpenMedia?.();
          return;
-@@ -344,9 +373,19 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
-               render={<a href={href} />}
-               className={MARKDOWN_FILE_LINK_CLASS_NAME}
-               data-markdown-copy={copyMarkdown}
--              onClick={(event) => {
-+              onClick={async (event) => {
-                 event.preventDefault();
-                 event.stopPropagation();
-+                if (event.ctrlKey || event.metaKey) {
-+                  const clickedRoute = location.pathname;
-+                  try {
-+                    const absolutePath = await resolveDragPath();
-+                    if (location.pathname !== clickedRoute) return;
-+                    if (await openObsidianFolder({ environmentId, path: absolutePath })) return;
-+                  } catch { /* Preserve native behavior when path resolution fails. */ }
-+                  if (location.pathname !== clickedRoute) return;
-+                  if (await handleOpenInObsidian(true)) return;
-+                }
-                 if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
-                   handleOpenInEditor();
-                   return;
-@@ -418,6 +457,7 @@ function areMarkdownFileLinkPropsEqual(
+@@ -356,9 +385,21 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
+     canOpenInPanel,
+   });
+   const chipKind = documentChipKindForFileName(iconPath) ?? "mention";
+-  const handlePrimaryClick = (event: ReactMouseEvent<HTMLElement>) => {
++  const handlePrimaryClick = async (event: ReactMouseEvent<HTMLElement>) => {
+     event.preventDefault();
+     event.stopPropagation();
++    if (event.ctrlKey || event.metaKey) {
++      const clickedRoute = location.pathname;
++      try {
++        const absolutePath = await resolveDragPath();
++        if (location.pathname !== clickedRoute) return;
++        if (await openObsidianFolder({ environmentId, path: absolutePath })) return;
++      } catch {
++        /* Preserve native behavior when path resolution fails. */
++      }
++      if (location.pathname !== clickedRoute) return;
++      if (await handleOpenInObsidian(true)) return;
++    }
+     if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
+       handleOpenInEditor();
+       return;
+@@ -474,6 +515,7 @@ function areMarkdownFileLinkPropsEqual(
      previous.workspaceRelativePath === next.workspaceRelativePath &&
      previous.panelPath === next.panelPath &&
      previous.line === next.line &&
 +    previous.column === next.column &&
      previous.label === next.label &&
+     previous.spoken === next.spoken &&
      previous.copyMarkdown === next.copyMarkdown &&
-     previous.theme === next.theme &&
 diff --git a/apps/web/src/components/chat/OpenInPicker.tsx b/apps/web/src/components/chat/OpenInPicker.tsx
-index 711f1e4cb3..8c428a4334 100644
+index 42841a22c..349e2a06c 100644
 --- a/apps/web/src/components/chat/OpenInPicker.tsx
 +++ b/apps/web/src/components/chat/OpenInPicker.tsx
-@@ -1,3 +1,7 @@
+@@ -1,4 +1,8 @@
+ import { useAtomValue } from "@effect/atom-react";
 +import { useObsidianMarkdown } from "~/useObsidianMarkdown";
 +import { openObsidianMarkdown } from "~/obsidianHost";
 +import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -692,21 +749,16 @@ index 711f1e4cb3..8c428a4334 100644
  import { ThreadDetailsControl } from "./ThreadDetailsControl";
  import {
    AuthOrchestrationOperateScope,
-@@ -21,7 +25,12 @@ import {
+@@ -21,7 +25,7 @@ import {
    useRemoteOpenState,
  } from "../../remoteOpen";
- import { useEnvironment } from "../../state/environments";
--import { ChevronDownIcon, FolderClosedIcon, SquareArrowOutUpRightIcon } from "lucide-react";
-+import {
-+  ChevronDownIcon,
-+  FolderClosedIcon,
-+  GemIcon,
-+  SquareArrowOutUpRightIcon,
-+} from "lucide-react";
+ import { environmentCatalog } from "../../connection/catalog";
+-import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
++import { ChevronDownIcon, GemIcon, SquareArrowOutUpRightIcon } from "lucide-react";
  
  import { Group, GroupSeparator } from "../ui/group";
  import {
-@@ -219,6 +228,7 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -77,6 +81,7 @@ export const OpenInPicker = memo(function OpenInPicker({
    availableEditors,
    openInCwd,
    openInCwdIsFile = false,
@@ -714,7 +766,7 @@ index 711f1e4cb3..8c428a4334 100644
    presentation = "toolbar",
    compact = false,
    enableShortcut = true,
-@@ -230,12 +240,14 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -88,12 +93,14 @@ export const OpenInPicker = memo(function OpenInPicker({
    availableEditors: ReadonlyArray<EditorId>;
    openInCwd: string | null;
    openInCwdIsFile?: boolean;
@@ -723,13 +775,13 @@ index 711f1e4cb3..8c428a4334 100644
    compact?: boolean;
    enableShortcut?: boolean;
    displayMode?: "toolbar" | "panel";
-   revealFileManager?: boolean;
+   fileManagerAction?: FileManagerAction;
  }) {
 +  const nativeMarkdown = useObsidianMarkdown(environmentId, openInCwdIsFile ? openInCwd : null);
    const gt = useGT();
    const messages = useMessages();
    const isPanel = displayMode === "panel";
-@@ -246,13 +258,38 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -104,7 +111,8 @@ export const OpenInPicker = memo(function OpenInPicker({
    const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
    const isHostEditorDenied = remote.mode === "local-exec" && !canOperateHost;
    const canOpenEditor = remote.mode !== "remote-unavailable" && !isHostEditorDenied;
@@ -738,11 +790,15 @@ index 711f1e4cb3..8c428a4334 100644
 +  const [menuOpen, setMenuOpen] = useComposerMenuState(cannotChooseEditor);
    const remoteCapableEditors = useRemoteCapableEditors();
    const [remoteHintSeen, markRemoteHintSeen] = useRemoteOpenHint();
-   const environmentLabel = useEnvironment(environmentId)?.label ?? null;
+   const environmentLabel = useAtomValue(
+@@ -113,9 +121,34 @@ export const OpenInPicker = memo(function OpenInPicker({
+   );
    // Remote editors run on the viewing machine; only desktop can probe that PATH.
    const effectiveEditors = remote.mode === "local-exec" ? availableEditors : remoteCapableEditors;
 -  const [preferredEditor, setPreferredEditor] = usePreferredEditor(effectiveEditors);
 +  const [preferredEditor, savePreferredEditor] = usePreferredEditor(effectiveEditors);
+   const isEditorUnavailable = (editor: EditorId | null) =>
+     editor === "file-manager" && fileManagerAction === "unavailable";
 +  const [preferObsidian, setPreferObsidian] = useLocalStorage(
 +    "t3code:prefer-obsidian",
 +    false,
@@ -764,13 +820,14 @@ index 711f1e4cb3..8c428a4334 100644
 +    return opened;
 +  };
 +  const obsidianIsPrimary = nativeMarkdown && preferObsidian;
-+  const canOpenPrimary = obsidianIsPrimary || canOpenEditor;
++  const canOpenPrimary =
++    obsidianIsPrimary || (canOpenEditor && !isEditorUnavailable(preferredEditor));
 +  const openPrimary = () =>
 +    obsidianIsPrimary ? openInObsidian() : openInEditor(preferredEditor);
  
    const openInEditor = async (editorId: EditorId | null): Promise<boolean> => {
      if (!openInCwd) return false;
-@@ -272,7 +309,7 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -135,7 +168,7 @@ export const OpenInPicker = memo(function OpenInPicker({
        const opened = await openRemoteEditorUrl(url);
        if (!opened) return false;
        markRemoteHintSeen();
@@ -779,8 +836,8 @@ index 711f1e4cb3..8c428a4334 100644
        return true;
      }
      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
-@@ -284,7 +321,7 @@ export const OpenInPicker = memo(function OpenInPicker({
-         ...(revealFileManager && editor === "file-manager" ? { reveal: true } : {}),
+@@ -148,13 +181,15 @@ export const OpenInPicker = memo(function OpenInPicker({
+         ...(fileManagerAction === "reveal" && editor === "file-manager" ? { reveal: true } : {}),
        },
      });
 -    setPreferredEditor(editor);
@@ -788,18 +845,16 @@ index 711f1e4cb3..8c428a4334 100644
      return (await result)._tag === "Success";
    };
  
-@@ -295,7 +332,9 @@ export const OpenInPicker = memo(function OpenInPicker({
- 
    const backgroundThread = use(BackgroundThreadContext);
    const options = resolveOpenInOptions(navigator.platform, effectiveEditors, messages);
 -  const primaryOption = options.find(({ value }) => value === preferredEditor) ?? null;
 +  const primaryOption = obsidianIsPrimary
-+    ? { label: gt("Obsidian"), Icon: GemIcon, kind: "brand" as const }
++    ? { label: gt`Obsidian`, Icon: GemIcon, kind: "brand" as const }
 +    : options.find(({ value }) => value === preferredEditor) ?? null;
    const primaryLabel = isPanel
      ? primaryOption
-       ? gt("Open in {editor}", { editor: primaryOption.label })
-@@ -315,6 +354,20 @@ export const OpenInPicker = memo(function OpenInPicker({
+       ? gt`Open in ${{ editor: primaryOption.label }}`
+@@ -174,6 +209,20 @@ export const OpenInPicker = memo(function OpenInPicker({
  
    const editorItems = (
      <>
@@ -820,8 +875,8 @@ index 711f1e4cb3..8c428a4334 100644
        {unavailableReason !== null ? (
          <MenuItem density={presentation === "menu" ? "touch" : "default"} disabled>
            {unavailableReason}
-@@ -332,16 +385,15 @@ export const OpenInPicker = memo(function OpenInPicker({
-               disabled={!openInCwd || !canOpenEditor}
+@@ -195,16 +244,15 @@ export const OpenInPicker = memo(function OpenInPicker({
+               }
                key={value}
                onClick={() => {
 +                setPreferredEditor(value);
@@ -839,18 +894,18 @@ index 711f1e4cb3..8c428a4334 100644
                  <MenuShortcut>{openFavoriteEditorShortcutLabel}</MenuShortcut>
                )}
              </MenuItem>
-@@ -366,8 +418,8 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -226,8 +274,8 @@ export const OpenInPicker = memo(function OpenInPicker({
+         {primaryOption && (
            <MenuItem
              density={presentation === "menu" ? "touch" : "default"}
- 
--            disabled={!openInCwd || !canOpenEditor}
+-            disabled={!openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)}
 -            onClick={() => openInEditor(preferredEditor)}
 +            disabled={!openInCwd || !canOpenPrimary}
 +            onClick={() => openPrimary()}
            >
              <primaryOption.Icon className={cn("size-4", getOpenInIconClass(primaryOption.kind))} />
              <MenuItemLabel>
-@@ -381,7 +433,7 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -241,7 +289,7 @@ export const OpenInPicker = memo(function OpenInPicker({
            </MenuItem>
          )}
          <MenuSub>
@@ -859,56 +914,58 @@ index 711f1e4cb3..8c428a4334 100644
              <SquareArrowOutUpRightIcon className="size-4" />
              <MenuItemLabel>
                <T>Open in…</T>
-@@ -393,7 +445,11 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -253,7 +301,11 @@ export const OpenInPicker = memo(function OpenInPicker({
      );
    }
  
--  const primaryControlLabel = compact ? gt("Open file in preferred editor") : primaryLabel;
+-  const primaryControlLabel = compact ? gt`Open file in preferred editor` : primaryLabel;
 +  const primaryControlLabel = compact
 +    ? obsidianIsPrimary
-+      ? gt("Open in {editor}", { editor: gt("Obsidian") })
-+      : gt("Open file in preferred editor")
++      ? gt`Open in ${{ editor: gt`Obsidian` }}`
++      : gt`Open file in preferred editor`
 +    : primaryLabel;
    const primaryControl = (
      <ThreadDetailsControl
        aria-label={primaryControlLabel}
-@@ -403,12 +459,12 @@ export const OpenInPicker = memo(function OpenInPicker({
+@@ -263,14 +315,12 @@ export const OpenInPicker = memo(function OpenInPicker({
        variant={isPanel ? "ghost" : "outline"}
        part="primary"
        panel={isPanel}
--      disabled={!preferredEditor || !openInCwd || !canOpenEditor}
+-      disabled={
+-        !preferredEditor || !openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)
+-      }
 +      disabled={!primaryOption || !openInCwd || !canOpenPrimary}
        {...(enableShortcut && !backgroundThread ? { [OPEN_FAVORITE_EDITOR_ATTRIBUTE]: "" } : {})}
        onClick={() => {
 -        if (!preferredEditor) return;
--        const label = editorLabelForPlatform(preferredEditor, navigator.platform);
+-        const label = editorLabelForPlatform(preferredEditor, navigator.platform, messages);
 -        void openInEditor(preferredEditor).then((opened) => {
 +        if (!primaryOption) return;
 +        const label = primaryOption.label;
 +        void openPrimary().then((opened) => {
-           if (opened) announce(gt("Opened in {editor}", { editor: label }));
+           if (opened) announce(gt`Opened in ${{ editor: label }}`);
          });
        }}
-@@ -459,7 +515,7 @@ export const OpenInPicker = memo(function OpenInPicker({
-           <TooltipTrigger
-             render={
-               <MenuTrigger
--                disabled={isHostEditorDenied}
-+                disabled={cannotChooseEditor}
-                 render={
-                   <ThreadDetailsControl
-                     aria-label={gt("Choose editor")}
-diff --git a/apps/web/src/components/chat/SideChatPane.tsx b/apps/web/src/components/chat/SideChatPane.tsx
-index ffd384502..28dbf0935 100644
---- a/apps/web/src/components/chat/SideChatPane.tsx
-+++ b/apps/web/src/components/chat/SideChatPane.tsx
+@@ -320,7 +370,7 @@ export const OpenInPicker = memo(function OpenInPicker({
+         <SharedTooltipTrigger
+           render={
+             <MenuTrigger
+-              disabled={isHostEditorDenied}
++              disabled={cannotChooseEditor}
+               render={
+                 <ThreadDetailsControl
+                   aria-label={gt`Choose editor`}
+diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
+index 7fcf62063..5a9f564b2 100644
+--- a/apps/web/src/components/chat/SideThreadPane.tsx
++++ b/apps/web/src/components/chat/SideThreadPane.tsx
 @@ -1,3 +1,5 @@
 +import { ObsidianThreadGate } from "../ObsidianThreadGate";
 +import { isObsidianEmbedded } from "../../obsidianHost";
- import { scopeThreadRef } from "@t3tools/client-runtime/environment";
- import {
-   isAtomCommandInterrupted,
-@@ -152,15 +154,31 @@ export default function SideChatPane(props: {
+ import { useAtomValue } from "@effect/atom-react";
+ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+ import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+@@ -476,15 +478,31 @@ export default function SideThreadPane(props: {
        ) : (
          <BackgroundThreadContext value>
            <ComposerHandleContext value={null}>
@@ -918,14 +975,14 @@ index ffd384502..28dbf0935 100644
 -              routeKind="server"
 -              embedded={props.parentPanel}
 -            />
-+            <SideChatScopeGate threadRef={{ environmentId: parentRef.environmentId, threadId }}>
++            <SideThreadScopeGate threadRef={{ environmentId: parentRef.environmentId, threadId }}>
 +              <ChatView
 +                environmentId={parentRef.environmentId}
 +                threadId={threadId}
 +                routeKind="server"
 +                embedded={props.parentPanel}
 +              />
-+            </SideChatScopeGate>
++            </SideThreadScopeGate>
            </ComposerHandleContext>
          </BackgroundThreadContext>
        )}
@@ -933,12 +990,12 @@ index ffd384502..28dbf0935 100644
    );
  }
 +
-+function SideChatScopeGate({
++function SideThreadScopeGate({
 +  threadRef,
 +  children,
 +}: {
 +  threadRef: ScopedThreadRef;
-+  children: React.ReactNode;
++  children: ReactNode;
 +}) {
 +  return isObsidianEmbedded() ? (
 +    <ObsidianThreadGate target={{ kind: "server", threadRef }}>{children}</ObsidianThreadGate>
@@ -947,7 +1004,7 @@ index ffd384502..28dbf0935 100644
 +  );
 +}
 diff --git a/apps/web/src/components/chat/ThreadRelationshipsControl.tsx b/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
-index e8a5fc1fe..a8cc5bc5d 100644
+index e19563e80..30ef1e05c 100644
 --- a/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
 +++ b/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
 @@ -1,3 +1,4 @@
@@ -955,7 +1012,7 @@ index e8a5fc1fe..a8cc5bc5d 100644
  import { useAtomValue } from "@effect/atom-react";
  import { threadKey } from "@t3tools/client-runtime/state/entities";
  import { ThreadDetailsControl } from "./ThreadDetailsControl";
-@@ -410,6 +411,7 @@ function DelegatedFromRow(props: {
+@@ -474,6 +475,7 @@ function DelegatedFromRow(props: {
        params: buildThreadRouteParams(parentRef),
      });
    };
@@ -1013,23 +1070,18 @@ index c1616d9f6..93c9f2b84 100644
 +  return null;
  }
 diff --git a/apps/web/src/components/files/AttachmentFilePreview.tsx b/apps/web/src/components/files/AttachmentFilePreview.tsx
-index bbc476f2b..f7eed6b59 100644
+index 619276c95..d1f07767b 100644
 --- a/apps/web/src/components/files/AttachmentFilePreview.tsx
 +++ b/apps/web/src/components/files/AttachmentFilePreview.tsx
-@@ -6,11 +6,7 @@ import { readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
- import { settlePromise } from "@t3tools/client-runtime/state/runtime";
- import * as AsyncResult from "effect/reactivity/AsyncResult";
- import * as Cause from "effect/Cause";
--import {
--  filePreviewKind,
+@@ -13,7 +13,6 @@ import {
+   type FilePreviewDecodeError,
+   isFilePreviewDecodeError,
+   filePreviewKind,
 -  officePreviewKind,
--  FILE_TEXT_PREVIEW_MAX_BYTES,
--} from "@t3tools/shared/filePreview";
-+import { filePreviewKind, FILE_TEXT_PREVIEW_MAX_BYTES } from "@t3tools/shared/filePreview";
+   FILE_TEXT_PREVIEW_MAX_BYTES,
+ } from "@t3tools/shared/filePreview";
  import {
-   ChevronRightIcon,
-   DownloadIcon,
-@@ -51,10 +47,6 @@ import {
+@@ -68,10 +67,6 @@ import { RenderedMarkdownFind } from "./RenderedMarkdownFind";
  
  const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
  
@@ -1040,15 +1092,15 @@ index bbc476f2b..f7eed6b59 100644
  const FontFilePreview = lazy(() =>
    import("./FontFilePreview").then((module) => ({ default: module.FontFilePreview })),
  );
-@@ -115,7 +107,6 @@ export function AttachmentFilePreview(props: {
-   onClose?: () => void;
- }) {
+@@ -154,7 +149,6 @@ export function AttachmentFilePreview(props: {
+   const isLocalFile = !!props.file || isClientHost;
+   const embedded = props.actionsTarget !== undefined;
    const kind = filePreviewKind(props);
 -  const officeKind = officePreviewKind(props);
    const delimiter = filePreviewDelimiter(props);
-   const renderedMode =
-     kind === "mermaid"
-@@ -337,15 +328,6 @@ export function AttachmentFilePreview(props: {
+   const renderedMode = props.sourceOnly
+     ? null
+@@ -457,16 +451,6 @@ export function AttachmentFilePreview(props: {
      <Suspense fallback={<FileSurfaceLoading />}>
        <FontFilePreview src={url} name={props.name} />
      </Suspense>
@@ -1059,21 +1111,22 @@ index bbc476f2b..f7eed6b59 100644
 -        name={props.name}
 -        kind={officeKind}
 -        sizeBytes={props.sizeBytes}
+-        isLocalFile={isLocalFile}
 -      />
 -    </Suspense>
-   ) : kind === "pdf" || kind === "html" ? (
+   ) : kind === "pdf" || (kind === "html" && rendered) ? (
      <BrowserDocumentFrame
        src={url}
 diff --git a/apps/web/src/components/files/FileBrowserPanel.tsx b/apps/web/src/components/files/FileBrowserPanel.tsx
-index 1fee7db23..b40b89f1d 100644
+index d82f725e0..323a536fd 100644
 --- a/apps/web/src/components/files/FileBrowserPanel.tsx
 +++ b/apps/web/src/components/files/FileBrowserPanel.tsx
 @@ -1,3 +1,4 @@
 +import { isObsidianEmbedded } from "~/obsidianHost";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
- import { m } from "~/i18n/messages";
- import { RefreshIcon } from "~/components/ui/refresh-icon";
-@@ -165,6 +166,7 @@ export default function FileBrowserPanel({
+ import { contextMenuSourceOf } from "../../contextMenuSource";
+ 
+@@ -187,6 +188,7 @@ export default function FileBrowserPanel({
  }: FileBrowserPanelProps) {
    const panelPath = (relativePath: string) =>
      hostFolder ? joinHostPath(cwd, relativePath) : relativePath;
@@ -1081,7 +1134,7 @@ index 1fee7db23..b40b89f1d 100644
    const gt = useGT();
    const messages = useMessages();
    const { resolvedTheme } = useTheme();
-@@ -188,7 +190,12 @@ export default function FileBrowserPanel({
+@@ -213,7 +215,12 @@ export default function FileBrowserPanel({
      messages,
    );
    const { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths } =
@@ -1095,20 +1148,22 @@ index 1fee7db23..b40b89f1d 100644
    const entryKindsRef = useRef(entryKinds);
    const previousTreePathsRef = useRef<readonly string[] | null>(null);
    const syncingSelectionRef = useRef(false);
-@@ -217,10 +224,11 @@ export default function FileBrowserPanel({
-         ? { x: pointer.x, y: pointer.y }
-         : { x: anchorRect.left, y: anchorRect.bottom };
-       const fileTarget = { environmentId, filePath: relativePath, workspaceRoot: cwd };
+@@ -252,13 +259,13 @@ export default function FileBrowserPanel({
+         workspaceRoot: cwd,
+         isDirectory: item.kind === "directory",
+       };
 -      const fileMenuItems = fileContextMenu.buildItems(fileTarget);
-+
+       const isFile = entryKindsRef.current.get(relativePath) === "file";
+       const canOpenPreview =
+         onOpenFilePreview !== undefined && isFile && isMarkdownPreviewFile(relativePath);
        // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
        context.close({ restoreFocus: !pointerIsFresh });
        void settlePromise(async () => {
 +        const fileMenuItems = await fileContextMenu.buildItems(fileTarget);
          const clicked = await api.contextMenu.show(
            [
-             ...fileMenuItems,
-@@ -232,7 +240,9 @@ export default function FileBrowserPanel({
+             ...(isFile ? [{ id: "open-in-new-tab", label: gt`Open in new tab` }] : []),
+@@ -277,7 +284,9 @@ export default function FileBrowserPanel({
          if (clicked === null) return;
          // Open-with submenu ids are absent from the top-level item list.
          const isFileMenuAction =
@@ -1119,18 +1174,16 @@ index 1fee7db23..b40b89f1d 100644
          if (isFileMenuAction) {
            await fileContextMenu.activate(clicked as FileContextMenuAction, fileTarget);
            return;
-@@ -314,7 +324,9 @@ export default function FileBrowserPanel({
-         ? { icon: "t3-tree-icon-loading", title: gt("Loading…") }
-         : null,
+@@ -378,7 +387,7 @@ export default function FileBrowserPanel({
      search: false,
--    onSearchChange: (value) => setQuery(value ?? ""),
-+    onSearchChange: (value) => {
-+      if (!embeddedSearch) setQuery(value ?? "");
-+    },
+     // Pierre reports a trimmed, lowercased query; only its close (Escape in the tree) changes the field.
+     onSearchChange: (value) => {
+-      if (value === null && !rebuildingTreeRef.current) setQuery("");
++      if (!embeddedSearch && value === null && !rebuildingTreeRef.current) setQuery("");
+     },
      unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
    });
-   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- makes the Pierre tree model re-render row decorations when loading directories change
-@@ -325,7 +337,9 @@ export default function FileBrowserPanel({
+@@ -390,7 +399,9 @@ export default function FileBrowserPanel({
    }, [loadingDirectories, model]);
    const search = useFileTreeSearch(model);
    // Pierre restores the unfiltered tree when a search has no matches.
@@ -1141,16 +1194,22 @@ index 1fee7db23..b40b89f1d 100644
    const allDirectoriesExpanded = useFileTreeSelector(model, (currentModel) =>
      areAllDirectoriesExpanded(currentModel, expandableDirectoryPaths),
    );
-@@ -425,7 +439,7 @@ export default function FileBrowserPanel({
-       search.close();
-       return;
-     }
--    search.setValue(value);
+@@ -521,9 +532,12 @@ export default function FileBrowserPanel({
+     followedRevealRef.current = null;
+   };
+   const handleSearchValueChange = (value: string) => {
+-    if (value.trim().length === 0) search.close();
+-    else search.setValue(value);
+     setQuery(value);
++    if (value.trim().length === 0) {
++      search.close();
++      return;
++    }
 +    if (!embeddedSearch) search.setValue(value);
    };
-   const handleRefresh = () => {
+   const refreshDirectories = () => {
      refresh();
-@@ -471,9 +485,9 @@ export default function FileBrowserPanel({
+@@ -576,9 +590,9 @@ export default function FileBrowserPanel({
  
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expands every directory in the Pierre tree model while expand-all is on and no search is active
    useEffect(() => {
@@ -1162,36 +1221,23 @@ index 1fee7db23..b40b89f1d 100644
  
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals an externally selected path in the Pierre tree model by expanding, selecting and scrolling
    useEffect(() => {
-@@ -573,7 +587,7 @@ export default function FileBrowserPanel({
-           ref={searchInputRef}
-           name="project-files-search"
-           ariaLabel={gt("Search {projectName} files", { projectName })}
--          value={search.value}
-+          value={embeddedSearch ? query : search.value}
-           onValueChange={handleSearchValueChange}
-           onClose={closeSearch}
-         />
 diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/components/files/FilePreviewPanel.tsx
-index 04ca07bd5..239cde6dc 100644
+index 22fd9273f..ae3774333 100644
 --- a/apps/web/src/components/files/FilePreviewPanel.tsx
 +++ b/apps/web/src/components/files/FilePreviewPanel.tsx
-@@ -1563,6 +1563,7 @@ export default function FilePreviewPanel({
+@@ -1935,6 +1935,7 @@ function FilePreviewPanelContent({
                enableShortcut={openInShortcutEnabled}
                openInCwd={absolutePath}
                openInCwdIsFile={file.isFile}
 +              openInLine={revealLine ?? undefined}
                compact
-               revealFileManager={revealsInFileManager}
+               fileManagerAction={fileManagerAction}
              />
 diff --git a/apps/web/src/components/files/ProjectFilePicker.tsx b/apps/web/src/components/files/ProjectFilePicker.tsx
-index 8e3f67ff0..7d25a278b 100644
+index cb3e088f0..18609bfde 100644
 --- a/apps/web/src/components/files/ProjectFilePicker.tsx
 +++ b/apps/web/src/components/files/ProjectFilePicker.tsx
-@@ -132,13 +132,11 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
-       footerActionLabel={gt("Open file")}
-       inputProps={{ placeholder: gt("Search files…") }}
-       mode="none"
-+      items={items.map((item) => item.value)}
+@@ -165,10 +165,7 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
        onItemHighlighted={(value) => {
          setHighlightedItemValue(typeof value === "string" ? value : null);
        }}
@@ -1204,7 +1250,7 @@ index 8e3f67ff0..7d25a278b 100644
        testId="project-file-picker"
        value={query}
 diff --git a/apps/web/src/components/issue/IssueThreadLinks.tsx b/apps/web/src/components/issue/IssueThreadLinks.tsx
-index e9d54ba19..1683eb6c9 100644
+index f0cc5a892..58a28531d 100644
 --- a/apps/web/src/components/issue/IssueThreadLinks.tsx
 +++ b/apps/web/src/components/issue/IssueThreadLinks.tsx
 @@ -1,3 +1,4 @@
@@ -1212,7 +1258,7 @@ index e9d54ba19..1683eb6c9 100644
  import { useAtomValue } from "@effect/atom-react";
  import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
  import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
-@@ -115,7 +116,7 @@ export function IssueThreadLinks({
+@@ -126,7 +127,7 @@ export function IssueThreadLinks({
      environmentId,
      loadedThreadRefs,
      hiddenKeys,
@@ -1222,7 +1268,7 @@ index e9d54ba19..1683eb6c9 100644
    const linkedThreadsLabel =
      linkedThreads.length > 0
 diff --git a/apps/web/src/components/onboarding/WelcomePage.tsx b/apps/web/src/components/onboarding/WelcomePage.tsx
-index 5c1b42181..b89fc070f 100644
+index e585e6523..dcabd8399 100644
 --- a/apps/web/src/components/onboarding/WelcomePage.tsx
 +++ b/apps/web/src/components/onboarding/WelcomePage.tsx
 @@ -1,3 +1,5 @@
@@ -1231,7 +1277,7 @@ index 5c1b42181..b89fc070f 100644
  import { useAuth } from "@clerk/react";
  import { useAtomValue } from "@effect/atom-react";
  import type {
-@@ -1518,13 +1520,25 @@ function useProjectImport({
+@@ -1684,13 +1686,25 @@ function useProjectImport({
      };
    }, []);
  
@@ -1263,15 +1309,15 @@ index 5c1b42181..b89fc070f 100644
    );
    // Projects already in T3 Code stay in the list, but reopening the page does not import their
 diff --git a/apps/web/src/components/pullRequest/PullRequestThreadLinks.tsx b/apps/web/src/components/pullRequest/PullRequestThreadLinks.tsx
-index 66c438460..67ebbb4f7 100644
+index 6ea39b341..1f98c8b11 100644
 --- a/apps/web/src/components/pullRequest/PullRequestThreadLinks.tsx
 +++ b/apps/web/src/components/pullRequest/PullRequestThreadLinks.tsx
 @@ -1,3 +1,4 @@
 +import { isObsidianEmbedded } from "../../obsidianHost";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
- import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  import { useAtomValue } from "@effect/atom-react";
-@@ -139,7 +140,7 @@ function EnabledPullRequestThreadLinks({
+@@ -153,7 +154,7 @@ function EnabledPullRequestThreadLinks({
      environmentId,
      loadedThreadRefs,
      hiddenKeys,
@@ -1281,7 +1327,7 @@ index 66c438460..67ebbb4f7 100644
    const linkedThreadsLabel =
      linkedThreads.length > 0
 diff --git a/apps/web/src/components/settings/ScheduledTasksSettings.tsx b/apps/web/src/components/settings/ScheduledTasksSettings.tsx
-index 39670ed26..d17df2045 100644
+index c0fcc4f00..356e4adfc 100644
 --- a/apps/web/src/components/settings/ScheduledTasksSettings.tsx
 +++ b/apps/web/src/components/settings/ScheduledTasksSettings.tsx
 @@ -1,3 +1,5 @@
@@ -1290,43 +1336,50 @@ index 39670ed26..d17df2045 100644
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
  import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
  import { useAtomValue } from "@effect/atom-react";
-@@ -1285,13 +1287,23 @@ const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
- };
- 
- function useScheduledTaskThread(environmentId: EnvironmentId, threadId: ThreadId | null) {
+@@ -1471,6 +1473,7 @@ function useScheduledTaskThreadTitle(
+   environmentId: EnvironmentId,
+   threadId: ThreadId | null,
+ ): string | null {
 +  const allowed = useObsidianDraftFilter();
    const ref = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-   const shell = useThreadShell(ref);
+   const shellTitle = useQuietThreadShellSelector(ref, selectShellTitle);
    // The shell can omit older settled threads; their family read still carries the row.
-   const family = useEnvironmentQuery(
-     ref !== null && shell === null ? threadFamilies.familyAtom(environmentId, ref.threadId) : null,
+@@ -1479,9 +1482,20 @@ function useScheduledTaskThreadTitle(
+       ? threadFamilies.familyAtom(environmentId, ref.threadId)
+       : null,
    );
--  return shell ?? family.data?.threads.find((row) => row.id === threadId) ?? null;
-+  const thread = shell ?? family.data?.threads.find((row) => row.id === threadId) ?? null;
-+  return thread &&
-+    allowed({
+-  return (
+-    shellTitle ?? family.data?.threads.find((row) => row.id === threadId)?.title.trim() ?? null
+-  );
++  if (shellTitle !== null) return shellTitle;
++  const row = family.data?.threads.find((row) => row.id === threadId) ?? null;
++  if (
++    row &&
++    !allowed({
 +      environmentId,
-+      projectId: thread.projectId,
-+      threadId: thread.id,
-+      worktreePath: thread.worktreePath,
++      projectId: row.projectId,
++      threadId: row.id,
++      worktreePath: row.worktreePath,
 +    })
-+    ? thread
-+    : null;
++  ) {
++    return null;
++  }
++  return row?.title.trim() ?? null;
  }
  
- function ScheduledTaskDestination({
-@@ -1320,7 +1332,8 @@ function ScheduledTaskDestination({
-   const thread = useScheduledTaskThread(environmentId, threadId);
+ function useScheduledTaskThreadModelSelection(
+@@ -1529,7 +1543,8 @@ function ScheduledTaskDestination({
+   const threadTitle = useScheduledTaskThreadTitle(environmentId, threadId);
    const currentLabel =
      ref !== null
--      ? thread?.title.trim() || gt("Thread {id}", { id: ref.threadId })
-+      ? thread?.title.trim() ||
-+        (isObsidianEmbedded() ? gt("Select a thread") : gt("Thread {id}", { id: ref.threadId }))
+-      ? threadTitle || gt`Thread ${{ id: ref.threadId }}`
++      ? threadTitle ||
++        (isObsidianEmbedded() ? gt`Select a thread` : gt`Thread ${{ id: ref.threadId }}`)
        : threadMode === "new_thread"
-         ? gt("New thread each run")
-         : gt("Started by the first run");
+         ? gt`New thread each run`
+         : gt`Started by the first run`;
 diff --git a/apps/web/src/components/sidebar/SidebarDraftBlock.tsx b/apps/web/src/components/sidebar/SidebarDraftBlock.tsx
-index 60c470040..38f8abdf3 100644
+index 0a00a5454..768e7eb21 100644
 --- a/apps/web/src/components/sidebar/SidebarDraftBlock.tsx
 +++ b/apps/web/src/components/sidebar/SidebarDraftBlock.tsx
 @@ -1,3 +1,4 @@
@@ -1334,28 +1387,55 @@ index 60c470040..38f8abdf3 100644
  import { discardComposerDraft } from "../../lib/discardComposerDraft";
  import type { ContextMenuSource } from "@t3tools/contracts";
  import { contextMenuSourceOf } from "../../contextMenuSource";
-@@ -163,6 +164,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
-     source: ContextMenuSource,
-   ) => void;
+@@ -374,6 +375,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
  }) {
+   const pendingOwners = usePendingKeyOwners();
+   const gt = useGT();
 +  const allowedDraft = useObsidianDraftFilter();
    const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
    const draftsByThreadKey = useComposerDraftStore(
      useShallow((store) =>
-@@ -215,7 +217,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
-       rows.push({ draftId: DraftId.make(draftKey), session, composer });
-     }
-     rows.sort((left, right) => right.session.createdAt.localeCompare(left.session.createdAt));
--    return rows;
-+    return rows.filter((row) => allowedDraft(row.session));
-   })();
+@@ -389,11 +391,12 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
+   );
+   const drafts = props.draftIds.flatMap((draftId) => {
+     const session = draftThreadsByThreadKey[draftId];
++    if (!session || !allowedDraft(session)) return [];
+     const composer =
+       (draftId === props.routeDraftId ? props.routeDraftComposer : null) ??
+       draftsByThreadKey[draftId] ??
+       null;
+-    return session ? [{ draftId, session, composer }] : [];
++    return [{ draftId, session, composer }];
+   });
    if (drafts.length === 0) {
      return null;
+diff --git a/apps/web/src/components/workflows/WorkflowsPage.tsx b/apps/web/src/components/workflows/WorkflowsPage.tsx
+index bd8c201a3..5882bc8e1 100644
+--- a/apps/web/src/components/workflows/WorkflowsPage.tsx
++++ b/apps/web/src/components/workflows/WorkflowsPage.tsx
+@@ -164,11 +164,12 @@ export function WorkflowsPage() {
+       filePath: search.file,
+       workspaceRoot: directory,
+     };
+-    void api.contextMenu
+-      .show([{ id: COPY_PATH, label: gt`Copy path` }, ...fileMenu.buildItems(target)], {
+-        x: event.clientX,
+-        y: event.clientY,
+-      })
++    const position = { x: event.clientX, y: event.clientY };
++    void fileMenu
++      .buildItems(target)
++      .then((fileItems) =>
++        api.contextMenu.show([{ id: COPY_PATH, label: gt`Copy path` }, ...fileItems], position),
++      )
+       .then((picked) => {
+         if (picked === null) return;
+         if (picked === COPY_PATH) {
 diff --git a/apps/web/src/composerDraftStore.test.ts b/apps/web/src/composerDraftStore.test.ts
-index a04d00cbb..21e5963cb 100644
+index cd2d42de9..8b58c9569 100644
 --- a/apps/web/src/composerDraftStore.test.ts
 +++ b/apps/web/src/composerDraftStore.test.ts
-@@ -756,6 +756,34 @@ describe("composerDraftStore context persistence", () => {
+@@ -787,6 +787,34 @@ describe("composerDraftStore context persistence", () => {
        vi.resetModules();
      }
    });
@@ -1391,10 +1471,10 @@ index a04d00cbb..21e5963cb 100644
  
  describe("composerDraftStore thread contexts", () => {
 diff --git a/apps/web/src/composerDraftStore.ts b/apps/web/src/composerDraftStore.ts
-index 3c64aa0f6..9d2942bc5 100644
+index 58223a076..124e638d9 100644
 --- a/apps/web/src/composerDraftStore.ts
 +++ b/apps/web/src/composerDraftStore.ts
-@@ -94,6 +94,7 @@ import {
+@@ -108,6 +108,7 @@ import {
  } from "./lib/composerContextRecords";
  import { create } from "zustand";
  import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
@@ -1402,7 +1482,7 @@ index 3c64aa0f6..9d2942bc5 100644
  import { useShallow } from "zustand/react/shallow";
  import { draftModelSelectionApplies } from "./lib/chatThreadActions";
  import { createDeferredStorage, createMemoryStorage } from "./lib/storage";
-@@ -241,7 +242,11 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
+@@ -307,7 +308,11 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
      }
      return JSON.parse(raw) as StorageValue<ComposerPersistState>;
    },
@@ -1415,11 +1495,39 @@ index 3c64aa0f6..9d2942bc5 100644
    removeItem: (name) => composerDebouncedStorage.removeItem(name),
  };
  
+diff --git a/apps/web/src/connection/platform.ts b/apps/web/src/connection/platform.ts
+index 4b0c60dc0..d2249ad1b 100644
+--- a/apps/web/src/connection/platform.ts
++++ b/apps/web/src/connection/platform.ts
+@@ -1,4 +1,5 @@
+ import { getMessages, msg } from "gt-react";
++import { isObsidianEmbedded } from "../obsidianHost";
+ import {
+   ClientCapabilities,
+   PlatformConnectionSource,
+@@ -138,12 +139,15 @@ const layerWakeups = Layer.effect(
+           (unsubscribe) => Effect.sync(() => unsubscribe?.()),
+         ).pipe(Effect.asVoid),
+       ),
+-      Stream.callback<"application-active">((queue) =>
++      Stream.callback<"application-active" | "application-active-check">((queue) =>
+         Effect.acquireRelease(
+           Effect.sync(() => {
+             const listener = () => {
+               if (document.visibilityState === "visible") {
+-                Queue.offerUnsafe(queue, "application-active");
++                Queue.offerUnsafe(
++                  queue,
++                  isObsidianEmbedded() ? "application-active-check" : "application-active",
++                );
+               }
+             };
+             document.addEventListener("visibilitychange", listener);
 diff --git a/apps/web/src/contextMenuFallback.ts b/apps/web/src/contextMenuFallback.ts
-index f4abe911a..7f6b4cee7 100644
+index d2a11d3d8..7f791d7ff 100644
 --- a/apps/web/src/contextMenuFallback.ts
 +++ b/apps/web/src/contextMenuFallback.ts
-@@ -6,6 +6,10 @@ import { m } from "./i18n/messages";
+@@ -7,6 +7,10 @@ import { focusedThreadPopout } from "./threadPopoutStore";
  const SVG_NS = "http://www.w3.org/2000/svg";
  
  const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<string, string> }>> = {
@@ -1430,16 +1538,67 @@ index f4abe911a..7f6b4cee7 100644
    archive: [
      { tag: "rect", attrs: { width: "20", height: "5", x: "2", y: "3", rx: "1" } },
      { tag: "path", attrs: { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" } },
+diff --git a/apps/web/src/epubPreviewMain.tsx b/apps/web/src/epubPreviewMain.tsx
+index f0d7349a3..d249c79f2 100644
+--- a/apps/web/src/epubPreviewMain.tsx
++++ b/apps/web/src/epubPreviewMain.tsx
+@@ -1,16 +1,12 @@
+ import "./i18n/initializeI18n";
+-import { epubPreviewRequest } from "@t3tools/shared/filePreview";
+ import { T } from "gt-react";
+ import { createRoot } from "react-dom/client";
+-import "@fontsource-variable/inter";
+ import "./index.css";
+-import { OfficeFilePreview } from "./components/files/OfficeFilePreview";
+ import { SharedTooltipProvider } from "./components/ui/shared-tooltip";
+ import { I18nProvider } from "./i18n/I18nProvider";
+ import { startI18n, whenLocaleReady } from "./i18n/runtime";
+ import { refreshTheme } from "./hooks/useTheme";
+ 
+-const request = epubPreviewRequest(new URL(location.href));
+ const root = document.getElementById("t3-epub-preview");
+ if (root) {
+   refreshTheme();
+@@ -19,13 +15,9 @@ if (root) {
+     createRoot(root).render(
+       <I18nProvider>
+         <SharedTooltipProvider>
+-          {request ? (
+-            <OfficeFilePreview {...request} kind="epub" />
+-          ) : (
+-            <p className="p-4 text-sm">
+-              <T>The file is unavailable.</T>
+-            </p>
+-          )}
++          <p className="p-4 text-sm">
++            <T>The file is unavailable.</T>
++          </p>
+         </SharedTooltipProvider>
+       </I18nProvider>,
+     ),
+diff --git a/apps/web/src/fileContextMenu.test.ts b/apps/web/src/fileContextMenu.test.ts
+index ab622caa3..c858f439b 100644
+--- a/apps/web/src/fileContextMenu.test.ts
++++ b/apps/web/src/fileContextMenu.test.ts
+@@ -89,7 +89,7 @@ describe("useFileContextMenu", () => {
+     state.openInEditor.mockClear();
+     const menu = useFileContextMenu(BASE_TARGET.environmentId);
+ 
+-    expect(menu.buildItems(BASE_TARGET).map((item) => item.id)).toEqual([
++    expect((await menu.buildItems(BASE_TARGET)).map((item) => item.id)).toEqual([
+       "open",
+       "reveal-in-folder",
+       "open-with",
 diff --git a/apps/web/src/fileContextMenu.ts b/apps/web/src/fileContextMenu.ts
-index 452a6bbd5..553eeb01c 100644
+index 02c29450c..6c2d2792f 100644
 --- a/apps/web/src/fileContextMenu.ts
 +++ b/apps/web/src/fileContextMenu.ts
 @@ -1,3 +1,4 @@
 +import { verifyObsidianMarkdown, openObsidianMarkdown } from "./obsidianHost";
  import {
-   EDITORS,
-   type ContextMenuItem,
-@@ -25,6 +26,7 @@ export type FileContextMenuAction =
+   AuthOrchestrationOperateScope,
+   buildRemoteOpenUrl,
+@@ -35,6 +36,7 @@ export type FileContextMenuAction =
    | "reveal-in-folder"
    | "open"
    /** Submenu parent; never the activated id. */
@@ -1447,7 +1606,7 @@ index 452a6bbd5..553eeb01c 100644
    | "open-with"
    | `editor:${EditorId}`;
  
-@@ -121,6 +123,10 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
+@@ -156,6 +158,10 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
      const absolutePath = resolveFileContextMenuAbsolutePath(target);
      if (absolutePath === null || environmentId === null) return;
  
@@ -1458,7 +1617,7 @@ index 452a6bbd5..553eeb01c 100644
      const reveal = action === "reveal-in-folder";
      const editor =
        action === "open" || reveal
-@@ -149,16 +155,37 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
+@@ -198,18 +204,39 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
      });
    };
  
@@ -1468,6 +1627,7 @@ index 452a6bbd5..553eeb01c 100644
 +      ...buildFileContextMenuItems({
 +        hasAbsolutePath: absolutePath !== null,
 +        capabilities,
++        editorIcons,
 +        resolve,
 +      }),
 +    ];
@@ -1490,18 +1650,20 @@ index 452a6bbd5..553eeb01c 100644
    const show = async (
      target: FileContextMenuTarget,
      position?: { x: number; y: number },
+     source?: ContextMenuSource,
    ): Promise<void> => {
      const api = readLocalApi();
 -    const items = buildFileContextMenuItems({
 -      hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
 -      capabilities,
+-      editorIcons,
 -      resolve,
 -    });
 +    const items = await buildItems(target);
      if (items.length === 0 || api === undefined) return;
-     const clicked = await api.contextMenu.show(items, position);
+     const clicked = await api.contextMenu.show(items, position, source);
      if (clicked === null) return;
-@@ -166,12 +193,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
+@@ -217,13 +244,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
    };
  
    return {
@@ -1509,6 +1671,7 @@ index 452a6bbd5..553eeb01c 100644
 -      buildFileContextMenuItems({
 -        hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
 -        capabilities,
+-        editorIcons,
 -        resolve,
 -      }),
 +    buildItems,
@@ -1516,24 +1679,28 @@ index 452a6bbd5..553eeb01c 100644
      activate,
      show,
 diff --git a/apps/web/src/hooks/useDefaultTheme.ts b/apps/web/src/hooks/useDefaultTheme.ts
-index 0f13d7572..3dda83a32 100644
+index b28504c44..c354073b2 100644
 --- a/apps/web/src/hooks/useDefaultTheme.ts
 +++ b/apps/web/src/hooks/useDefaultTheme.ts
-@@ -1,3 +1,4 @@
+@@ -2,7 +2,7 @@ import {
+   newestAgentSidebarRowLayout,
+   sidebarRowLayoutEditedAt,
+ } from "@t3tools/client-runtime/thread-row-layout";
+-
 +import { isObsidianThemeFollowing } from "../obsidianThemeOwnership";
  import { appAtomRegistry } from "../rpc/atomRegistry";
  import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
- import { themeServerSettingsAtom } from "../state/server";
-@@ -105,6 +106,7 @@ function adoptDefaultAppearance(): void {
+ import { environmentServerConfigsAtom, themeServerSettingsAtom } from "../state/server";
+@@ -147,6 +147,7 @@ export function localSidebarRowLayoutSetAt(): string {
  }
  
  function adoptDefaults(): void {
 +  if (isObsidianThemeFollowing()) return;
-   adoptDefaultTheme();
-   adoptDefaultAppearance();
- }
+   // Mode first, so a newer single-appearance theme can still set its own mode
+   // and the stock theme keeps the adopted mode rather than the one before it.
+   if (!adoptDefaultAppearance()) return;
 diff --git a/apps/web/src/hooks/useHandleNewThread.ts b/apps/web/src/hooks/useHandleNewThread.ts
-index 49e881262..298f5ba3b 100644
+index 7ed8f4696..1d78425bc 100644
 --- a/apps/web/src/hooks/useHandleNewThread.ts
 +++ b/apps/web/src/hooks/useHandleNewThread.ts
 @@ -1,3 +1,4 @@
@@ -1541,24 +1708,27 @@ index 49e881262..298f5ba3b 100644
  import {
    scopedProjectKey,
    scopeProjectRef,
-@@ -161,6 +162,7 @@ export function createNewThreadHandler(router: AnyRouter) {
+@@ -179,6 +180,7 @@ export function createNewThreadHandler(router: AnyRouter) {
          candidate.id === projectRef.projectId &&
          candidate.environmentId === projectRef.environmentId,
      );
 +    if (isObsidianEmbedded() && project === undefined) return Promise.resolve(null);
-     const abandonedSinceRequest = () =>
-       routeChangedSinceRequest() || (project !== undefined && readProject(projectRef) === null);
      const projectSettings = resolveProjectSettings(
-@@ -198,6 +200,7 @@ export function createNewThreadHandler(router: AnyRouter) {
+       targetServerSettings,
+       project?.id ?? null,
+@@ -214,7 +216,9 @@ export function createNewThreadHandler(router: AnyRouter) {
          destinationDraftId,
        });
-     const resolveDefaultEnvMode = async (): Promise<DraftThreadEnvMode> => {
-+      if (isObsidianEmbedded()) return "local";
-       // Environment queries wait for a connection, so reading the project file on an
-       // offline machine would never settle and the draft would never open.
-       const consultProjectFile =
+     const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
+-      resolveNewThreadEnvMode({
++      isObsidianEmbedded()
++        ? "local"
++        : resolveNewThreadEnvMode({
+         projectSettings: resolveProjectSettings(
+           targetServerSettings,
+           project?.id ?? null,
 diff --git a/apps/web/src/hooks/useScratchProject.ts b/apps/web/src/hooks/useScratchProject.ts
-index 8cf6db23c..89124cda8 100644
+index 509ef2971..0d077c452 100644
 --- a/apps/web/src/hooks/useScratchProject.ts
 +++ b/apps/web/src/hooks/useScratchProject.ts
 @@ -1,3 +1,6 @@
@@ -1602,13 +1772,13 @@ index 8cf6db23c..89124cda8 100644
    // The primary (local) environment wins; `fallback` only applies when it offers no scratch root.
 @@ -66,6 +85,7 @@ export function createScratchProjectActions(input: {
      environmentId: EnvironmentId,
-     failureTitle = m(msg("Could not start without a project")),
+     failureTitle?: string,
    ): Promise<EnvironmentProject | null> => {
 +    if (isObsidianEmbedded() && !scratchWorkspaceRootFor(environmentId)) return null;
      const command = projectEnvironment.openScratch;
      const result = await runAtomCommand(
        input.registry,
-@@ -95,11 +115,13 @@ export function createScratchProjectActions(input: {
+@@ -93,11 +113,13 @@ export function createScratchProjectActions(input: {
  }
  
  export function useScratchProject() {
@@ -1623,7 +1793,7 @@ index 8cf6db23c..89124cda8 100644
      primaryEnvironmentId: () => primaryEnvironmentId,
      registry,
 diff --git a/apps/web/src/hooks/useTheme.ts b/apps/web/src/hooks/useTheme.ts
-index 2467d8909..a92ac575b 100644
+index c2a3efb2e..d9cd8a48e 100644
 --- a/apps/web/src/hooks/useTheme.ts
 +++ b/apps/web/src/hooks/useTheme.ts
 @@ -1,3 +1,4 @@
@@ -1631,17 +1801,17 @@ index 2467d8909..a92ac575b 100644
  import { pipe } from "effect/Function";
  import type { DesktopBridge } from "@t3tools/contracts";
  import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
-@@ -552,6 +553,7 @@ export function setTheme(next: Theme): boolean {
-   }
-   applyTheme(next, { suppressTransitions: true });
+@@ -563,6 +564,7 @@ export function setTheme(next: Theme): boolean {
+     suppressTransitions: true,
+   });
    emitChange();
 +  notifyObsidianThemeChoice(next);
    return true;
  }
  
-@@ -577,10 +579,11 @@ export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): bool
-   themeStorageReadFailure = null;
-   applyTheme(getStored(), { suppressTransitions: true });
+@@ -587,10 +589,11 @@ export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): bool
+   }
+   applyTheme(readSnapshot(), { suppressTransitions: true });
    emitChange();
 +  notifyObsidianThemeChoice();
    return true;
@@ -1652,9 +1822,9 @@ index 2467d8909..a92ac575b 100644
    if (typeof window === "undefined") return false;
    try {
      const current = readStoredThemeHalvesRaw();
-@@ -607,10 +610,12 @@ function setThemeHalf(appearance: ThemeAppearance, themeId: string | null): bool
+@@ -617,10 +620,12 @@ function setThemeHalf(appearance: ThemeAppearance, themeId: string | null): bool
    }
-   applyTheme(getStored(), { suppressTransitions: true });
+   applyTheme(readSnapshot(), { suppressTransitions: true });
    emitChange();
 +  notifyObsidianThemeChoice(themeId ?? undefined);
    return true;
@@ -1666,7 +1836,7 @@ index 2467d8909..a92ac575b 100644
    try {
      window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
 diff --git a/apps/web/src/lib/archivedThreadsState.ts b/apps/web/src/lib/archivedThreadsState.ts
-index fbd17226c..093a1e7d1 100644
+index 1ae36ae3e..b4414273d 100644
 --- a/apps/web/src/lib/archivedThreadsState.ts
 +++ b/apps/web/src/lib/archivedThreadsState.ts
 @@ -1,3 +1,6 @@
@@ -1675,8 +1845,15 @@ index fbd17226c..093a1e7d1 100644
 +import { rawEnvironmentShell, hostScopeRevision } from "../state/shell";
  import { useAtomValue } from "@effect/atom-react";
  import {
-   type ArchivedSnapshotEntry,
-@@ -11,13 +14,30 @@ import { serverEnvironment } from "../state/server";
+   presentThreadShell,
+@@ -11,20 +14,36 @@ import {
+   makeArchivedThreadsEnvironmentKey,
+ } from "@t3tools/client-runtime/state/threads";
+ import type { EnvironmentId, ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts";
+-import { AsyncResult } from "effect/reactivity";
+ 
+ import { orchestrationEnvironment } from "../state/orchestration";
+ import { serverEnvironment } from "../state/server";
  import { environmentThreadShells } from "../state/threads";
  import { appAtomRegistry } from "../rpc/atomRegistry";
  
@@ -1708,7 +1885,7 @@ index fbd17226c..093a1e7d1 100644
  const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
    getSnapshotAtom: archivedSnapshotAtom,
    hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
-@@ -28,7 +48,7 @@ const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
+@@ -35,7 +54,7 @@ const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
  });
  
  export function refreshArchivedThreadsForEnvironment(environmentId: EnvironmentId): void {
@@ -1716,8 +1893,8 @@ index fbd17226c..093a1e7d1 100644
 +  appAtomRegistry.refresh(archivedQueryAtom(environmentId));
  }
  
- export function useArchivedThreadSnapshots(environmentIds: ReadonlyArray<EnvironmentId>): {
-@@ -41,7 +61,7 @@ export function useArchivedThreadSnapshots(environmentIds: ReadonlyArray<Environ
+ function readArchivedSnapshot(environmentId: EnvironmentId) {
+@@ -83,7 +102,7 @@ export function useArchivedThreadSnapshots(environmentIds: ReadonlyArray<Environ
    const result = useAtomValue(archivedSnapshotsAtom(environmentKey));
    const refresh = () => {
      for (const environmentId of environmentIds) {
@@ -1726,76 +1903,22 @@ index fbd17226c..093a1e7d1 100644
      }
    };
  
-diff --git a/apps/web/src/localApi.test.ts b/apps/web/src/localApi.test.ts
-index b5f9bd18b..6470a4844 100644
---- a/apps/web/src/localApi.test.ts
-+++ b/apps/web/src/localApi.test.ts
-@@ -9,6 +9,14 @@ const showContextMenuFallbackMock =
-     ) => Promise<T | null>
-   >();
- const dismissContextMenuMock = vi.fn<() => void>();
-+const obsidian = vi.hoisted(() => ({
-+  embedded: false,
-+  open: vi.fn<(url: string) => Promise<boolean>>(),
-+}));
-+vi.mock("./obsidianHost", () => ({
-+  isObsidianEmbedded: () => obsidian.embedded,
-+  openObsidianExternal: obsidian.open,
-+}));
- 
- const requestConfirmDialogMock =
-   vi.fn<(message: string, options?: ConfirmDialogOptions) => Promise<boolean> | undefined>();
-@@ -47,6 +55,8 @@ function testWindow(): Window & typeof globalThis {
- beforeEach(() => {
-   vi.resetModules();
-   vi.clearAllMocks();
-+  obsidian.embedded = false;
-+  obsidian.open.mockResolvedValue(true);
-   if (globalThis.window === undefined) {
-     Object.defineProperty(globalThis, "window", {
-       configurable: true,
-@@ -65,6 +75,25 @@ afterEach(() => {
- });
- 
- describe("LocalApi", () => {
-+  it("opens embedded web links through the host instead of a blocked guest popup", async () => {
-+    obsidian.embedded = true;
-+    const popup = vi.fn();
-+    Object.defineProperty(testWindow(), "open", { configurable: true, value: popup });
-+    const { createLocalApi } = await import("./localApi");
-+    await createLocalApi().shell.openExternal("https://example.com/test?q=one#two");
-+    expect(obsidian.open).toHaveBeenCalledWith("https://example.com/test?q=one#two");
-+    expect(popup).not.toHaveBeenCalled();
-+    obsidian.open.mockResolvedValue(false);
-+    await expect(createLocalApi().shell.openExternal("https://example.com")).rejects.toThrow();
-+    expect(popup).not.toHaveBeenCalled();
-+    obsidian.embedded = false;
-+    await createLocalApi().shell.openExternal("https://example.com/ordinary");
-+    expect(popup).toHaveBeenCalledWith(
-+      "https://example.com/ordinary",
-+      "_blank",
-+      "noopener,noreferrer",
-+    );
-+  });
-   it("fails closed in a browser when no themed host is available", async () => {
-     requestConfirmDialogMock.mockReturnValue(undefined);
-     const { createLocalApi } = await import("./localApi");
 diff --git a/apps/web/src/localApi.ts b/apps/web/src/localApi.ts
-index 0baba982d..ea48fcd67 100644
+index 9a6950fb0..e1a5aac28 100644
 --- a/apps/web/src/localApi.ts
 +++ b/apps/web/src/localApi.ts
-@@ -11,6 +11,7 @@ import { requestConfirmDialog } from "./confirmDialog";
+@@ -10,6 +10,7 @@ import { isWebUrl } from "./browser/webUrl";
+ import { requestConfirmDialog } from "./confirmDialog";
  import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
  import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
- import { m } from "./i18n/messages";
 +import { isObsidianEmbedded, openObsidianExternal } from "./obsidianHost";
  
  let cachedApi: LocalApi | undefined;
  
 @@ -27,6 +28,10 @@ export function createLocalApi(): LocalApi {
-     },
      shell: {
        openExternal: async (url) => {
+         const m = await getMessages();
 +        if (isObsidianEmbedded()) {
 +          if (!(await openObsidianExternal(url))) throw new Error(m(msg("Unable to open link.")));
 +          return;
@@ -1804,10 +1927,11 @@ index 0baba982d..ea48fcd67 100644
            const opened = await window.desktopBridge.openExternal(url);
            if (!opened) {
 diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
-index 112de4848..91a1abe26 100644
+index 21a4ca668..6e42b8715 100644
 --- a/apps/web/src/main.tsx
 +++ b/apps/web/src/main.tsx
-@@ -1,7 +1,7 @@
+@@ -1,8 +1,8 @@
+ import "./i18n/initializeI18n";
  import React from "react";
 +import { waitForObsidianHost } from "./obsidianHost";
  import ReactDOM from "react-dom/client";
@@ -1815,19 +1939,19 @@ index 112de4848..91a1abe26 100644
 -import "@fontsource-variable/inter";
  import "./index.css";
  
- import { hasCloudPublicConfig } from "./cloud/publicConfig";
-@@ -11,6 +11,8 @@ import { AppRoot } from "./AppRoot";
- import { whenLocaleReady } from "./i18n/runtime";
- import { reloadOnceForChunkLoadError } from "./lib/chunkReloadGuard";
+ import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
+@@ -16,6 +16,8 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
+ const stopTrackingKeyboardLayout = trackKeyboardLayout();
+ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
  
 +const hostStartup = waitForObsidianHost();
 +if (hostStartup) await hostStartup;
  const router = startAppServices();
  
- const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+ const cloudConfig = resolveCloudPublicConfig();
 diff --git a/apps/web/src/obsidianHost.ts b/apps/web/src/obsidianHost.ts
 new file mode 100644
-index 000000000..8c2f62853
+index 000000000..00cdd26d4
 --- /dev/null
 +++ b/apps/web/src/obsidianHost.ts
 @@ -0,0 +1,756 @@
@@ -1848,7 +1972,7 @@ index 000000000..8c2f62853
 +  "side-chats",
 +  "onboarding",
 +];
-+const OBSIDIAN_HOST_REVISION = "59651c1761f6c63e9b6056839067066968e6a406";
++const OBSIDIAN_HOST_REVISION = "7d83e0cad934e53da313b1e4e410695d9706669d";
 +const embedded =
 +  typeof location !== "undefined" &&
 +  new URLSearchParams(location.search).get("obsidian-host") === "1";
@@ -2828,19 +2952,14 @@ index 000000000..fbad3deae
 +  }
 +}
 diff --git a/apps/web/src/pierre-icons.test.ts b/apps/web/src/pierre-icons.test.ts
-index 734cac865..575bf6b3d 100644
+index ac040aa7f..c580fdff3 100644
 --- a/apps/web/src/pierre-icons.test.ts
 +++ b/apps/web/src/pierre-icons.test.ts
-@@ -1,6 +1,7 @@
+@@ -1,8 +1,18 @@
  import { assert, describe, it } from "vite-plus/test";
  
- import {
-+  basenameOfPath,
-   hasSpecificPierreIconForFileName,
-   resolvePierreIconForEntry,
-   syntheticFileNameForLanguageId,
-@@ -8,6 +9,16 @@ import {
- } from "./pierre-icons";
+-import { T3_PIERRE_ICONS } from "./pierre-icons";
++import { basenameOfPath, T3_PIERRE_ICONS } from "./pierre-icons";
  
  describe("Pierre file icons", () => {
 +  it.each([
@@ -2853,14 +2972,14 @@ index 734cac865..575bf6b3d 100644
 +  ])("shows only the final name for %s", (path, label) => {
 +    assert.equal(basenameOfPath(path), label);
 +  });
-   it.each(["photo.heic", "photo.heif", "PHOTO.HEIC", "folder/photo.HEIF"])(
-     "uses the image icon for %s",
-     (name) => {
+   it("ships every custom icon referenced by the extended resolver", () => {
+     const customIconNames = new Set(
+       [
 diff --git a/apps/web/src/pierre-icons.ts b/apps/web/src/pierre-icons.ts
-index aa45b3025..3fc68e86b 100644
+index a3b2debe0..8aba21d34 100644
 --- a/apps/web/src/pierre-icons.ts
 +++ b/apps/web/src/pierre-icons.ts
-@@ -217,7 +217,7 @@ const LANGUAGE_EXTENSION_ALIASES: Record<string, string> = {
+@@ -45,7 +45,7 @@ const LANGUAGE_EXTENSION_ALIASES: Record<string, string> = {
  };
  
  export function basenameOfPath(pathValue: string): string {
@@ -2870,32 +2989,24 @@ index aa45b3025..3fc68e86b 100644
  }
  
 diff --git a/apps/web/src/routes/_chat.index.tsx b/apps/web/src/routes/_chat.index.tsx
-index 2e6ee5380..d7a8a5a8f 100644
+index 0750bbfe5..814f0008e 100644
 --- a/apps/web/src/routes/_chat.index.tsx
 +++ b/apps/web/src/routes/_chat.index.tsx
 @@ -1,3 +1,4 @@
 +import { isObsidianRootProject } from "../obsidianHost";
  import { workspaceAreaProps } from "../lib/workspaceFocus";
  import { RefreshIcon } from "~/components/ui/refresh-icon";
- import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-@@ -45,12 +46,15 @@ function IndexDraftLanding() {
-   const startedAttemptRef = useRef<number | null>(null);
-   const [startState, setStartState] = useState({ failed: false, retryRequest: 0 });
- 
-+  const sortedProjects = sortScopedProjectsForSidebar(
-+    projects.filter((project) => project.archivedAt == null),
-+    threads,
-+    "updated_at",
-+  );
+ import { deadlineAfter } from "@t3tools/client-runtime/clock";
+@@ -81,8 +82,11 @@ function IndexDraftLanding() {
+       connected.includes(project.environmentId) ||
+       (starting && project.environmentId === primary?.environmentId),
+   );
++  const rootProject = recentProjects.find((p) => isObsidianRootProject(p.environmentId, p));
    const mostRecentProject =
--    sortScopedProjectsForSidebar(
--      projects.filter((project) => project.archivedAt == null),
--      threads,
--      "updated_at",
--    )[0] ?? null;
-+    sortedProjects.find((p) => isObsidianRootProject(p.environmentId, p)) ??
-+    sortedProjects[0] ??
-+    null;
+-    waitingForPrimary && !timedOut ? null : (availableProject ?? recentProjects[0] ?? null);
++    waitingForPrimary && !timedOut
++      ? null
++      : (rootProject ?? availableProject ?? recentProjects[0] ?? null);
    const attempt = startState.retryRequest;
  
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
@@ -3048,15 +3159,17 @@ index 000000000..509e55f91
 +  };
 +}
 diff --git a/apps/web/src/state/projects.ts b/apps/web/src/state/projects.ts
-index 816ac88b8..95ea3e4e3 100644
+index e6b02773b..caed874f6 100644
 --- a/apps/web/src/state/projects.ts
 +++ b/apps/web/src/state/projects.ts
-@@ -1,3 +1,4 @@
+@@ -1,5 +1,6 @@
+ import { useAtomValue } from "@effect/atom-react";
+ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 +import { isObsidianProjectAllowed } from "../obsidianHost";
  import { createEnvironmentProjectAtoms } from "@t3tools/client-runtime/state/projects";
  import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
  import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
-@@ -5,17 +6,38 @@ import { WS_METHODS } from "@t3tools/contracts";
+@@ -12,18 +13,39 @@ import { WS_METHODS } from "@t3tools/contracts";
  
  import { environmentCatalog } from "../connection/catalog";
  import { connectionAtomRuntime } from "../connection/runtime";
@@ -3070,6 +3183,7 @@ index 816ac88b8..95ea3e4e3 100644
  import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
  import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
  import { AsyncResult, Atom } from "effect/reactivity";
+ import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
  import { serverEnvironment } from "./server";
  
 -export const environmentProjects = createEnvironmentProjectAtoms({
@@ -3094,14 +3208,22 @@ index 816ac88b8..95ea3e4e3 100644
 +    });
 +  }),
 +};
+ 
+ // Share one lookup across sidebar rows, thread chips and headers without rebuilding it on thread updates.
+ export const projectIconFallbacksByKeyAtom = Atom.family((settings: ProjectGroupingSettings) =>
+@@ -61,7 +83,6 @@ export function useProjectIconFallbacks(
+   );
+   return matches ?? EMPTY_ICON_FALLBACKS;
+ }
+-
  export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
    projectAtom: environmentProjects.projectAtom,
  });
 diff --git a/apps/web/src/state/queries.filesystem.test.ts b/apps/web/src/state/queries.filesystem.test.ts
-index 0e604c68f..10ee56c5a 100644
+index 993051379..b259e9132 100644
 --- a/apps/web/src/state/queries.filesystem.test.ts
 +++ b/apps/web/src/state/queries.filesystem.test.ts
-@@ -22,6 +22,7 @@ vi.mock("react", async (importOriginal) => ({
+@@ -26,6 +26,7 @@ vi.mock("react", async (importOriginal) => ({
    ...(await importOriginal<typeof import("react")>()),
    useCallback: <A>(callback: A) => callback,
    useEffect: () => {},
@@ -3110,7 +3232,7 @@ index 0e604c68f..10ee56c5a 100644
    useState: <A>(value: A) => [value, vi.fn()],
  }));
 diff --git a/apps/web/src/state/queries.ts b/apps/web/src/state/queries.ts
-index 62f37a1fe..533a80cfe 100644
+index f6f1429b2..b5b200786 100644
 --- a/apps/web/src/state/queries.ts
 +++ b/apps/web/src/state/queries.ts
 @@ -1,3 +1,10 @@
@@ -3123,15 +3245,15 @@ index 62f37a1fe..533a80cfe 100644
 +} from "../obsidianHost";
  import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
  import { useAtomValue } from "@effect/atom-react";
- import { msg } from "gt-react";
-@@ -35,13 +42,13 @@ import type {
- import * as Cause from "effect/Cause";
+ import { useMessages, msg } from "gt-react";
+@@ -38,13 +45,13 @@ import * as Cause from "effect/Cause";
  import * as Schema from "effect/Schema";
- import { AsyncResult, Atom } from "effect/reactivity";
+ import * as Effect from "effect/Effect";
+ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 -import { useEffect, useState } from "react";
 +import { useEffect, useState, useSyncExternalStore } from "react";
  
- import { m, type MessageResolver } from "../i18n/messages";
+ import type { MessageResolver } from "../i18n/messages";
  import { appAtomRegistry } from "../rpc/atomRegistry";
  import { useFilesystemReadAccess } from "./filesystem";
  import { orchestrationEnvironment } from "./orchestration";
@@ -3140,10 +3262,10 @@ index 62f37a1fe..533a80cfe 100644
  import { isPaginatedBranchesNextPagePending } from "./paginatedBranches";
  import { projectContentSearch, projectEnvironment } from "./projects";
  import { useEnvironmentQuery } from "./query";
-@@ -170,8 +177,14 @@ export function useThreadSearch(
-       for (const release of releases) release();
+@@ -219,8 +226,14 @@ export function useThreadSearch(
      };
-   }, [shownKey]);
+   }, [settleDelayMs, shownKey]);
+   const isSettled = shownKey !== null && settledKey === shownKey;
 +  const scopedThreads = useAtomValue(environmentThreadShells.threadShellsAtom);
 +  const allowedKeys = new Set(scopedThreads.map((t) => JSON.stringify([t.environmentId, t.id])));
    return {
@@ -3155,10 +3277,10 @@ index 62f37a1fe..533a80cfe 100644
 +      : visible.matches,
      query: visible.query,
      isPending,
-     failed,
-@@ -343,8 +356,57 @@ export function useProjectPathSearch(
-   );
-   const hasTarget = searchTarget !== null;
+     isSettled,
+@@ -442,8 +455,57 @@ export function useProjectPathSearch(
+   // Kept entries answer the earlier query, so stale picks stay rejectable by their target.
+   const shownTarget = kept?.target ?? debouncedTarget;
  
 +  const aliasRevision = useSyncExternalStore(subscribeObsidianAliases, obsidianAliasRevision);
 +  const normalEntries = result.data?.entries ?? EMPTY_PROJECT_ENTRIES;
@@ -3207,7 +3329,7 @@ index 62f37a1fe..533a80cfe 100644
 +  ]);
 +
    return {
--    entries: result.data?.entries ?? EMPTY_PROJECT_ENTRIES,
+-    entries: shownData?.entries ?? EMPTY_PROJECT_ENTRIES,
 +    entries:
 +      includeAliases && aliasResult?.key === aliasKey && aliasResult.normal === normalEntries
 +        ? aliasResult.entries
@@ -3216,7 +3338,7 @@ index 62f37a1fe..533a80cfe 100644
        !hasTarget || fileAccess.isPending
          ? null
 diff --git a/apps/web/src/state/shell.ts b/apps/web/src/state/shell.ts
-index ef46e4983..7ec2b804e 100644
+index 1ba36a2a2..1424586ff 100644
 --- a/apps/web/src/state/shell.ts
 +++ b/apps/web/src/state/shell.ts
 @@ -1,10 +1,16 @@
@@ -3287,15 +3409,16 @@ index ef46e4983..7ec2b804e 100644
  const NO_SHELL_STATUS_ATOM = Atom.make<EnvironmentShellStatus | null>(null).pipe(
    Atom.withLabel("web-environment-shell-status:none"),
 diff --git a/apps/web/src/state/threads.ts b/apps/web/src/state/threads.ts
-index 6d2ce2a07..a633779de 100644
+index 3b2fc95f9..062bb3518 100644
 --- a/apps/web/src/state/threads.ts
 +++ b/apps/web/src/state/threads.ts
-@@ -19,29 +19,77 @@ import { AsyncResult, Atom } from "effect/reactivity";
- import { environmentCatalog } from "../connection/catalog";
+@@ -27,26 +27,73 @@ import { environmentCatalog } from "../connection/catalog";
+ import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
  import { connectionAtomRuntime } from "../connection/runtime";
  import { serverEnvironment } from "./server";
 -import { environmentShell } from "./shell";
-+import { rawEnvironmentShell, hostScopeRevision } from "./shell";
++import { environmentShell, rawEnvironmentShell, hostScopeRevision } from "./shell";
+ import { environmentPresentations } from "./presentation";
 +import {
 +  scopeObsidianSnapshot,
 +  setObsidianScopeEpoch,
@@ -3333,8 +3456,10 @@ index 6d2ce2a07..a633779de 100644
    connectionAtomRuntime,
 -  threadFamilies.snapshotAtom,
 +  scopedThreadSnapshotAtom,
+   environmentShell.commandHistoryAtom,
  );
  const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime);
+ export const environmentThreadStateAtom = environmentThreads.stateAtom;
 -export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
 -  environmentThreads.stateAtom,
 +const scopedDetailAtom = Atom.family((key: string) =>
@@ -3365,17 +3490,26 @@ index 6d2ce2a07..a633779de 100644
 +export const environmentThreadDetails = createEnvironmentThreadDetailAtoms((env, threadId) =>
 +  scopedDetailAtom(JSON.stringify([env, threadId])),
  );
+ 
+ // The host can finish a message's run before its dispatch reply arrives. An ended run proves the
+@@ -80,7 +127,7 @@ export const startComposerTurn: typeof threadEnvironment.startTurn = {
+   },
+ };
+ 
 -export const environmentThreadShells = createEnvironmentThreadShellAtoms({
 +const scopedThreadShells = createEnvironmentThreadShellAtoms({
    catalogValueAtom: environmentCatalog.catalogValueAtom,
+   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
    snapshotAtom: threadEnvironment.snapshotAtom,
+@@ -89,6 +136,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
    hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
+   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
  });
 +export const environmentThreadShells = scopedThreadShells;
  export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
    childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
    pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
-@@ -51,7 +99,7 @@ const EMPTY_THREAD_STATE_ATOM = Atom.make(AsyncResult.success(EMPTY_ENVIRONMENT_
+@@ -98,7 +146,7 @@ const EMPTY_THREAD_STATE_ATOM = Atom.make(AsyncResult.success(EMPTY_ENVIRONMENT_
    Atom.withLabel("web-environment-thread:empty"),
  );
  
@@ -3384,8 +3518,8 @@ index 6d2ce2a07..a633779de 100644
    environmentId: EnvironmentId | null,
    threadId: ThreadId | null,
  ): EnvironmentThreadState {
-@@ -64,6 +112,20 @@ export function useEnvironmentThread(
-   return state;
+@@ -127,6 +175,20 @@ export function useBranchPullRequestLinkedElsewhere(
+   );
  }
  
 +export function useEnvironmentThread(
@@ -3405,50 +3539,26 @@ index 6d2ce2a07..a633779de 100644
  const isRunning = (status: string) =>
    status === "preparing" || status === "queued" || status === "starting" || status === "running";
  
-diff --git a/apps/web/src/terminal/ghostty/surface.ts b/apps/web/src/terminal/ghostty/surface.ts
-index 2e450cff9..36fa9c0f9 100644
---- a/apps/web/src/terminal/ghostty/surface.ts
-+++ b/apps/web/src/terminal/ghostty/surface.ts
-@@ -18,7 +18,7 @@ import {
-   type GhosttyCellRange,
-   type GhosttyCellMetrics,
- } from "./renderer";
--import symbolsFontUrl from "./fonts/SymbolsNerdFontMono-Regular.woff2?url";
-+const symbolsFontUrl = "/fonts/SymbolsNerdFontMono-Regular.woff2";
- import { isMonospaceFamily } from "../../appearanceFonts";
- import { observeResize } from "../../lib/observeResize";
- import { msg } from "gt-react";
-@@ -58,6 +58,11 @@ export interface GhosttyTerminalFont {
- let symbolsFontLoad: Promise<void> | null = null;
- 
- function ensureTerminalSymbolsFont(): Promise<void> {
-+  if (
-+    getComputedStyle(document.documentElement).getPropertyValue("--obsidian-extra-fonts").trim() !==
-+    "1"
-+  )
-+    return Promise.resolve();
-   if (symbolsFontLoad !== null) return symbolsFontLoad;
-   symbolsFontLoad = (async () => {
-     try {
 diff --git a/apps/web/src/themePalette.ts b/apps/web/src/themePalette.ts
-index d04e7e167..a2ee3a3af 100644
+index 29901a9e9..9c263e680 100644
 --- a/apps/web/src/themePalette.ts
 +++ b/apps/web/src/themePalette.ts
-@@ -1,3 +1,4 @@
+@@ -1,4 +1,5 @@
+ import type { EnvironmentTheme } from "@t3tools/contracts";
 +import { notifyObsidianThemeChoice } from "./obsidianThemeOwnership";
- import { pipe } from "effect/Function";
- import { THEME_CSS_MAX_LENGTH, type EnvironmentTheme } from "@t3tools/contracts";
  import * as Equal from "effect/Equal";
-@@ -1389,6 +1390,7 @@ export function installCustomTheme(theme: ThemeDefinition): ThemeDefinition {
+ import * as Option from "effect/Option";
+ import * as Schema from "effect/Schema";
+@@ -666,6 +667,7 @@ export function installCustomTheme(theme: ThemeDefinition): ThemeDefinition {
  }
  
  export function updateCustomTheme(theme: ThemeDefinition): ThemeDefinition {
 +  notifyObsidianThemeChoice();
    if (RESERVED_THEME_IDS.has(theme.id)) {
-     throw new Error(m(msg('The theme id "{id}" is reserved.', { id: theme.id })));
+     throw translatableError(msg`The theme id "${{ id: theme.id }}" is reserved.`);
    }
-@@ -1726,6 +1728,7 @@ export function applyThemeColorPreview(
-   appearance: ThemeAppearance,
+@@ -820,6 +822,7 @@ export function applyThemeColorPreview(
+   syntax: ThemeDefinition["syntax"],
    css?: string,
  ): void {
 +  notifyObsidianThemeChoice();
@@ -3480,143 +3590,11 @@ index 000000000..bdcdb0ce6
 +  }, [env, path, key]);
 +  return verified === key;
 +}
-diff --git a/apps/web/src/components/ComposerPromptEditorTiptap.tsx b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
-index 21074670e..b30fd7aed 100644
---- a/apps/web/src/components/ComposerPromptEditorTiptap.tsx
-+++ b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
-@@ -4,6 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
- import { documentChipKindForFileName } from "~/pierre-icons";
- import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
- import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-+import { isObsidianEmbedded } from "../obsidianHost";
- import {
-   Extension,
-   findChildren,
-@@ -1136,13 +1137,20 @@ function ComposerPromptEditorTiptapInner(
-           // Composer commands keep precedence; otherwise true skips the editor's keymaps without
-           // preventDefault, so a bound app command still runs.
-           keydown: (_view, event) => {
--            if (!isRichTextFormattingShortcut(event)) return false;
-+            // ProseMirror consumes every native Escape, even without a command. In the
-+            // Obsidian guest, let an unused Escape reach the host focus fallback instead.
-+            const hostEscape =
-+              isObsidianEmbedded() &&
-+              event.key === "Escape" &&
-+              !event.isComposing &&
-+              event.keyCode !== 229;
-+            if (!hostEscape && !isRichTextFormattingShortcut(event)) return false;
-             if (readCallbacks().onCommandKeyDown?.(event.key, event)) {
-               event.preventDefault();
-               event.stopPropagation();
-               return true;
-             }
--            return hasCommandForKeyDown(event);
-+            return hostEscape || hasCommandForKeyDown(event);
-           },
-         },
-         handleKeyDown: (view, event) => {
-diff --git a/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx b/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx
-index 15547f5e4..046a80a7e 100644
---- a/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx
-+++ b/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx
-@@ -36,6 +36,12 @@ import {
-   type ComposerPromptEditorProps,
- } from "./ComposerPromptEditorTiptap";
- 
-+const embeddedHost = vi.hoisted(() => ({ enabled: false }));
-+vi.mock(import("../obsidianHost"), async (original) => ({
-+  ...(await original()),
-+  isObsidianEmbedded: () => embeddedHost.enabled,
-+}));
-+
- vi.mock(import("../state/server"), async (original) => {
-   const { Atom } = await import("effect/reactivity");
-   const { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } =
-@@ -124,6 +130,29 @@ function editorIn(container: HTMLElement) {
-   return element.editor;
- }
- 
-+it.each([false, true])("preserves used Escape and releases unused Escape only in Obsidian (%s)", async (embedded) => {
-+  embeddedHost.enabled = embedded;
-+  try {
-+    let handled = false;
-+    const onCommandKeyDown = vi.fn(() => handled);
-+    await using screen = await render(composer("Draft", true, [], undefined, onCommandKeyDown));
-+    const editor = editorIn(screen.container);
-+    await act(() => editor.view.focus());
-+    for (const consumed of [false, true]) {
-+      handled = consumed;
-+      onCommandKeyDown.mockClear();
-+      const event = new KeyboardEvent("keydown", {
-+        key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true,
-+      });
-+      await act(() => editor.view.dom.dispatchEvent(event));
-+      expect(onCommandKeyDown).toHaveBeenCalledTimes(1);
-+      expect(event.defaultPrevented).toBe(consumed || !embedded);
-+    }
-+  } finally {
-+    embeddedHost.enabled = false;
-+  }
-+});
-+
- async function mountEditor(...props: Parameters<typeof composer>) {
-   await using stack = new AsyncDisposableStack();
-   const screen = stack.use(await render(composer(...props)));
-diff --git a/apps/web/src/connection/platform.ts b/apps/web/src/connection/platform.ts
-index ee28ca372..c894362af 100644
---- a/apps/web/src/connection/platform.ts
-+++ b/apps/web/src/connection/platform.ts
-@@ -1,3 +1,4 @@
-+import { isObsidianEmbedded } from "../obsidianHost";
- import { msg } from "gt-react";
- import {
-   ClientCapabilities,
-@@ -127,12 +128,15 @@ const networkPathChanges = Stream.callback<"network-changed">((queue) =>
- const layerWakeups = Wakeups.layer({
-   changes: Stream.mergeAll(
-     [
--      Stream.callback<"application-active">((queue) =>
-+      Stream.callback<"application-active" | "application-active-check">((queue) =>
-         Effect.acquireRelease(
-           Effect.sync(() => {
-             const listener = () => {
-               if (document.visibilityState === "visible") {
--                Queue.offerUnsafe(queue, "application-active");
-+                Queue.offerUnsafe(
-+                  queue,
-+                  isObsidianEmbedded() ? "application-active-check" : "application-active",
-+                );
-               }
-             };
-             document.addEventListener("visibilitychange", listener);
-diff --git a/packages/client-runtime/src/connection/supervisor.test.ts b/packages/client-runtime/src/connection/supervisor.test.ts
-index c8e241f8f..42cff2f8e 100644
---- a/packages/client-runtime/src/connection/supervisor.test.ts
-+++ b/packages/client-runtime/src/connection/supervisor.test.ts
-@@ -1707,7 +1707,8 @@ describe("EnvironmentSupervisor", () => {
-     }).pipe(Effect.provide(TestClock.layer())),
-   );
- 
--  it.effect("reconnects immediately when the foreground liveness probe fails", () =>
-+  it.effect.each(["application-active", "application-active-check"] as const)(
-+    "reconnects immediately when the %s liveness probe fails", (wakeup) =>
-     Effect.gen(function* () {
-       const allowReconnect = yield* Deferred.make<void>();
-       const harness = yield* makeHarness({
-@@ -1723,7 +1724,7 @@ describe("EnvironmentSupervisor", () => {
-       }).pipe(Effect.provide(harness.dependencies));
- 
-       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
--      yield* harness.wake("application-active");
-+      yield* harness.wake(wakeup);
-       const reconnecting = yield* awaitState(
-         supervisor.state,
-         (state) => state.phase === "connecting",
 diff --git a/packages/client-runtime/src/connection/supervisor.ts b/packages/client-runtime/src/connection/supervisor.ts
-index 0964db035..d345f78ab 100644
+index 1658b7d4f..f82aced53 100644
 --- a/packages/client-runtime/src/connection/supervisor.ts
 +++ b/packages/client-runtime/src/connection/supervisor.ts
-@@ -720,7 +720,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
+@@ -1201,7 +1201,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
        case "NetworkChanged":
          return next.network === "offline" ? QUICK_CONNECTION_PROBE_TIMEOUT : undefined;
        case "Wakeup":
@@ -3625,10 +3603,10 @@ index 0964db035..d345f78ab 100644
            return CONNECTION_PROBE_TIMEOUT;
          }
          // After a long suspension the data on screen is stale, so a slow
-@@ -746,7 +746,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
+@@ -1229,7 +1229,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
    };
  
-   const isForegroundProbe = (next: SupervisorSignal) =>
+   const isForegroundProbe = (next: ConnectedLeaseSignal) =>
 -    next._tag === "Wakeup" && next.reason === "application-active";
 +    next._tag === "Wakeup" && ConnectionWakeups.isForegroundWakeup(next.reason);
  
@@ -3668,7 +3646,7 @@ index 000000000..91bd3dabe
 +  });
 +});
 diff --git a/packages/client-runtime/src/connection/wakeups.ts b/packages/client-runtime/src/connection/wakeups.ts
-index 746160681..96b389d26 100644
+index d75f702de..6dab4b6c2 100644
 --- a/packages/client-runtime/src/connection/wakeups.ts
 +++ b/packages/client-runtime/src/connection/wakeups.ts
 @@ -4,15 +4,20 @@ import type * as Stream from "effect/Stream";
@@ -3693,13 +3671,12 @@ index 746160681..96b389d26 100644
      reason === "application-active-probe" ||
      reason === "application-active-long"
    );
-@@ -23,13 +28,14 @@ export function resetsRetryBackoff(reason: ConnectionWakeup): boolean {
- }
- 
+@@ -25,13 +30,14 @@ export function resetsRetryBackoff(reason: ConnectionWakeup): boolean {
+ // A resume from suspension leaves freshness to the supervisor's probe: a socket that answers it has
+ // delivered every earlier update, and a socket that fails it is replaced, which resubscribes.
  export function shouldResubscribeAfterWakeup(reason: ConnectionWakeup): boolean {
--  return isApplicationActiveWakeup(reason);
-+  // Embedded tab activation checks the socket without restarting live data subscriptions.
-+  return reason !== "application-active-check" && isApplicationActiveWakeup(reason);
++  // Embedded tab activation ("application-active-check") checks the socket without restarting live data subscriptions.
+   return reason === "application-active";
  }
  
  // A brief app switch (the mobile probe) does not justify listing the whole account again.
@@ -3710,51 +3687,31 @@ index 746160681..96b389d26 100644
      reason === "application-active-long" ||
      reason === "application-focused"
    );
-diff --git a/apps/web/src/components/chat/MarkdownMath.browser.test.tsx b/apps/web/src/components/chat/MarkdownMath.browser.test.tsx
-index ec5b38541d..31689586e1 100644
---- a/apps/web/src/components/chat/MarkdownMath.browser.test.tsx
-+++ b/apps/web/src/components/chat/MarkdownMath.browser.test.tsx
-@@ -5,6 +5,22 @@ import { render } from "../../../test/render";
- import "../../index.css";
+diff --git a/packages/terminal-ghostty/src/surface.ts b/packages/terminal-ghostty/src/surface.ts
+index 400b1794f..7c72ee97d 100644
+--- a/packages/terminal-ghostty/src/surface.ts
++++ b/packages/terminal-ghostty/src/surface.ts
+@@ -27,7 +27,7 @@ import {
+   type GhosttyCellRange,
+   type GhosttyCellMetrics,
+ } from "./renderer";
+-import symbolsFontUrl from "./fonts/SymbolsNerdFontMono-Regular.woff2?url";
++const symbolsFontUrl = "/fonts/SymbolsNerdFontMono-Regular.woff2";
  
- import { MarkdownMath } from "./MarkdownMath";
-+import { serializeRenderedMarkdownFragment } from "../../markdown-clipboard";
-+
-+it.each([
-+  { display: false, expected: "$\\nabla u$" },
-+  { display: true, expected: "$$\n\\nabla u\n$$" },
-+])("copies Obsidian-compatible math with display=$display", async ({ display, expected }) => {
-+  await using screen = await render(
-+    <div data-testid="math-copy">
-+      <MarkdownMath tex={"\\nabla u"} display={display} />
-+    </div>,
-+    // Formula copying reads no route.
-+    { router: false },
-+  );
-+  const container = screen.getByTestId("math-copy").element();
-+  expect(serializeRenderedMarkdownFragment(container)).toBe(expected);
-+});
+ const DEFAULT_TERMINAL_FONT_SIZE = 12;
+ const MIN_TERMINAL_FONT_SIZE = 6;
+@@ -64,6 +64,14 @@ export interface GhosttyTerminalFont {
+ const symbolsFontLoads = new WeakMap<Document, Promise<void>>();
  
- it("keeps keyboard scrolling available as a streamed equation outgrows its viewport", async () => {
-   const equation = (tex: string, width = 180) => (
-diff --git a/apps/web/src/components/chat/MarkdownMath.tsx b/apps/web/src/components/chat/MarkdownMath.tsx
-index 8070d64ac3..1bcbb1fe35 100644
---- a/apps/web/src/components/chat/MarkdownMath.tsx
-+++ b/apps/web/src/components/chat/MarkdownMath.tsx
-@@ -34,6 +34,7 @@ export const MarkdownMath = memo(function MarkdownMath(props: {
-   const scrollable = props.focusable !== false && overflows;
-   const tex = props.tex.trim();
-   const source = props.display ? `\\[\n${tex}\n\\]` : `\\(${tex}\\)`;
-+  const copySource = props.display ? `$$\n${tex}\n$$\n\n` : `$${tex}$`;
-   const fallback = <span className="whitespace-pre-wrap">{source}</span>;
-   return (
-     <span
-@@ -43,7 +44,7 @@ export const MarkdownMath = memo(function MarkdownMath(props: {
-           : "inline-block max-w-full align-middle whitespace-nowrap wrap-normal break-normal in-[.chat-markdown-table-container]:max-w-none in-[.chat-markdown-table-container]:overflow-visible"
-       }
-       data-markdown-math={props.display ? "display" : "inline"}
--      data-markdown-copy={props.display ? `${source}\n\n` : source}
-+      data-markdown-copy={copySource}
-       role={props.focusable === false ? undefined : "group"}
-       aria-label={
-         props.focusable === false
+ function ensureTerminalSymbolsFont(doc: Document): Promise<void> {
++  const view = doc.defaultView;
++  if (
++    view &&
++    view.getComputedStyle(doc.documentElement).getPropertyValue("--obsidian-extra-fonts").trim() !==
++      "1"
++  ) {
++    return Promise.resolve();
++  }
+   const loading = symbolsFontLoads.get(doc);
+   if (loading !== undefined) return loading;
+   const load = (async () => {

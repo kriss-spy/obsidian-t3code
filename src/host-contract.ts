@@ -6,7 +6,7 @@ import { threadScope, canonicalDirectory, type Project, type Thread } from './sc
 export const HOST_PROTOCOL = 1;
 export const ADAPTER_BUILD = 'obsidian-host-v1.11';
 export const SCOPE_COVERAGE = ['active','pinned','working','snoozed','settled','recents','search','archive','projects','routes','drafts','reconnect','side-chats','onboarding'] as const;
-export const T3_REVISION = '59651c1761f6c63e9b6056839067066968e6a406';
+export const T3_REVISION = '7d83e0cad934e53da313b1e4e410695d9706669d';
 export const MAX_SCOPE_ROWS = 20000;
 export interface ScopeRow {
   id: string;

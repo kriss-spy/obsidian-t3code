@@ -1,12 +1,12 @@
 # Pinned T3 host patch
 
-This adapter requires the client-only patch in `t3-0.1.11-obsidian-host-v1.patch` and the matching compiled client. The plugin hosts this client locally and connects to an unmodified T3 server. See [installation](../docs/development-install.md).
+This adapter requires the client-only patch in `t3-0.1.17-obsidian-host-v1.patch` and the matching compiled client. The plugin hosts this client locally and connects to an unmodified T3 server. See [installation](../docs/development-install.md).
 
 ## Exact source and artifact
 
-The installed 0.1.11 AppImage identifies `t3codeCommitHash:59651c1761f6`. Upstream tag `v0.1.11` resolves to full revision `59651c1761f6c63e9b6056839067066968e6a406`. This is the patch base.
+Upstream tag `v0.1.17` resolves to full revision `7d83e0cad934e53da313b1e4e410695d9706669d`. This is the patch base.
 
-The adapter is `obsidian-host-v1.11`, host protocol 1. It connects to servers using orchestration protocol 2. Its client manifest SHA-256 is `782a55ba7a43661d6857d6e1aa027a0684334ea06d0a98d82db10b9bf46eee4e`. The plugin verifies its installed component files and performs the complete host handshake. Declared capability strings alone cannot enable a client.
+The adapter is `obsidian-host-v1.11`, host protocol 1. It connects to servers using orchestration protocol 2. Its client manifest SHA-256 is `2dacbf082a29eded44685762503875a7ba5881504a9a5bf9cd71d67858d17a45`. The plugin verifies its installed component files and performs the complete host handshake. Declared capability strings alone cannot enable a client.
 
 Apply the patch only in a clean exact-revision checkout:
 

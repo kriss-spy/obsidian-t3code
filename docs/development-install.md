@@ -10,7 +10,7 @@ Enable the plugin. In **Settings → threecode**, download necessary files, ente
 
 ## Component builds
 
-Use a disposable checkout of upstream T3 revision `59651c1761f6c63e9b6056839067066968e6a406` (`v0.1.11`). Apply `upstream/t3-0.1.11-obsidian-host-v1.patch` there. This patch changes the web client only. It adds the Obsidian integration and removes Office previews and bundled device models.
+Use a disposable checkout of upstream T3 revision `7d83e0cad934e53da313b1e4e410695d9706669d` (`v0.1.17`). Apply `upstream/t3-0.1.17-obsidian-host-v1.patch` there. This patch changes the web client only. It adds the Obsidian integration and removes Office previews and bundled device models.
 
 Install upstream web build dependencies with the pinned upstream package manager, then build `apps/web`. From this plugin repository, run:
 

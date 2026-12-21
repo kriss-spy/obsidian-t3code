@@ -11,7 +11,17 @@ const storage = new Map();
 let nativeMarkdown = true, accepted = true, canOperate = true, menuDisabled;
 const nativeCalls = [], editorCalls = [];
 const component = name => name;
-const messages = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? key);
+const messages = (text, ...rest) => {
+  if (text && typeof text === 'object' && !Array.isArray(text)) return messages;
+  if (Array.isArray(text)) {
+    return text.reduce((out, part, i) => {
+      const val = i < rest.length ? rest[i] : '';
+      return out + part + (val && typeof val === 'object' ? Object.values(val).join('') : String(val ?? ''));
+    }, '');
+  }
+  const values = rest[0] ?? {};
+  return text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? key);
+};
 const jsx = (type, props) => ({type, props});
 const module = {exports:{}};
 const code = transformSync(source, {loader:'tsx', format:'cjs', jsx:'automatic'}).code;
@@ -25,10 +35,21 @@ vm.runInNewContext(code, {
     if (name.endsWith('/useLocalStorage')) return {useLocalStorage:(key, fallback)=>[storage.get(key) ?? fallback, value=>storage.set(key,value)]};
     if (name.endsWith('/editorPreferences')) return {usePreferredEditor:()=>[storage.get('editor') ?? 'file-manager', value=>storage.set('editor',value)]};
     if (name.endsWith('/editorLabels')) return {editorLabelForPlatform:id=>id};
+    if (name.endsWith('/editorIcons')) return {
+      editorIconOptions:()=>[
+        {value:'vscode', label:'VS Code', Icon:component('VscodeIcon'), kind:'brand'},
+        {value:'file-manager', label:'Files', Icon:component('FolderIcon'), kind:'system'},
+      ],
+    };
     if (name.endsWith('/remoteOpen')) return {
       useRemoteOpenState:()=>({mode:'local-exec'}), useRemoteCapableEditors:()=>[],
       useRemoteOpenHint:()=>[false,()=>{}],
     };
+    if (name === '@effect/atom-react') {
+      const catalog = {entries: new Map([['local', {target:{label:'Local'}}]])};
+      return {useAtomValue:(_atom, selector)=>selector ? selector(catalog) : catalog};
+    }
+    if (name.endsWith('/connection/catalog')) return {environmentCatalog:{catalogValueAtom:{}}};
     if (name.endsWith('/state/session')) return {useEnvironmentScope:()=>canOperate, readEnvironmentScope:()=>canOperate};
     if (name.endsWith('/state/environments')) return {useEnvironment:()=>({label:'Local'})};
     if (name.endsWith('/state/use-atom-command')) return {useAtomCommand:()=>input=>{editorCalls.push(input);return Promise.resolve({_tag:'Success'});}};

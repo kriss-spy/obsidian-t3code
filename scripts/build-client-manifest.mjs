@@ -6,7 +6,7 @@ import path from 'node:path';
 const [checkout] = process.argv.slice(2);
 if (!checkout) throw new Error('Usage: node scripts/build-client-manifest.mjs <patched T3 checkout>');
 const root = path.resolve(checkout), dist = path.join(root,'apps/web/dist');
-const revision='59651c1761f6c63e9b6056839067066968e6a406';
+const revision='7d83e0cad934e53da313b1e4e410695d9706669d';
 if(execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim()!==revision)throw new Error('Wrong upstream revision.');
 const changed=new Set(execFileSync('git',['diff','--name-only','HEAD','--','apps/web/src'],{cwd:root,encoding:'utf8'}).trim().split('\n').map(f=>path.join(root,f)));
 const html=await readFile(path.join(dist,'index.html'),'utf8');

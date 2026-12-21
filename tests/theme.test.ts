@@ -98,7 +98,7 @@ test('pinned T3 client bundle preserves expected CSS role bindings for citations
     assert(entry, 'Expected asset in pinned T3 core archive');
     return Buffer.from(entry.data, 'base64').toString('utf8');
   };
-  const mainCss = decode(filePath => /^assets\/main-[^/]+\.css$/.test(filePath));
+  const mainCss = decode(filePath => /^assets\/(?:main|src)-[^/]+\.css$/.test(filePath));
   assert.match(mainCss, /--primary:var\(--app-theme-message-action\)/);
   assert.match(mainCss, /--primary-foreground:var\(--app-theme-message-action-foreground\)/);
   assert.match(mainCss, /--input:var\(--app-theme-input\)/);
