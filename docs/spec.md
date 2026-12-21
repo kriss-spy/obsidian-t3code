@@ -119,9 +119,11 @@ Intercept the semantic T3 file action, including its custom Markdown chips. An o
 
 Provide `Add selection to T3` and `Add current note to T3` through the command palette and editor context menu. Provide `Open T3 Code` through the command palette and ribbon.
 
-Capture the originating editor before changing focus. Use its in-memory content, including unsaved edits. Do not silently save the note as a side effect.
+Capture the originating editor before changing focus. For selections, use its in-memory content, including unsaved edits. Do not silently save the note as a side effect.
 
-Context must identify its source file with a Markdown link in a `Source:` header. Use the file name without its `.md` extension as the link label. Selection context also identifies its line range. Follow the header with the selected text or note Markdown exactly as written, enclosed in `<selection>` and `</selection>` lines, without JSON encoding or an enclosing code block. Add a blank line after the closing tag for continued typing.
+`Add current note to T3` inserts a T3 file-mention Markdown link (`[filename.md](encoded/path.md) `) for the active note instead of pasting its full content, using the full filename as the link label and a percent-encoded destination followed by a trailing space so T3 highlights it as a mention.
+
+`Add selection to T3` must identify its source file with a Markdown link in a `Source:` header, using the file name without its `.md` extension as the link label, together with its line range. Follow the header with the selected Markdown exactly as written, enclosed in `<selection>` and `</selection>` lines, without JSON encoding or an enclosing code block. Add a blank line after the closing tag for continued typing.
 
 Append the context to the active in-scope T3 draft without replacing existing text or attachments. Keep the source visible in the composer. Focus the composer after insertion. Repeated explicit commands may append again; background editor changes append nothing.
 
@@ -192,7 +194,7 @@ The spike proved primitives, not these complete user journeys. Each item below r
 7. Verify scope coverage in search, recents, archive, deep links, restored routes, project picker, and reconnect. Test an empty scope explicitly.
 8. Click real T3 Markdown chips. Open vault and external files at the correct location. Edit and save the original file.
 9. Test filenames with spaces, Unicode, `#`, and encoded characters. Missing files must not create notes.
-10. Add a selection and an unsaved note to a nonempty draft. Preserve existing text and attachments. Verify that changing editors attaches nothing.
+10. Add a selection (including unsaved edits) and a current-note link to a nonempty draft. Preserve existing text and attachments. Verify that changing editors attaches nothing.
 11. Exercise attachments, terminal, browser preview, and other workflows used in the reference web UI. Record any host restrictions explicitly.
 12. Verify narrow panes, theme changes, keyboard focus, and normal editor shortcuts.
 13. Disable and reload the plugin. Confirm cleanup, target restoration, credential handling, and compatibility failure behavior.

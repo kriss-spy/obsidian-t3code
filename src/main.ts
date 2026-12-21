@@ -8,7 +8,7 @@ import { registerExplorerDrops } from './explorer-drops';
 import { ReferenceDrags } from './references';
 import { AliasIndex, metadataAliases } from './aliases';
 import { electronHost } from './electron-host';
-import { captureContext, encodeContext } from './context';
+import { captureContext, encodeContext, encodeNoteLink } from './context';
 import { folderActions, handleFolderAction } from './folder-actions';
 import { openLocalMarkdown } from './navigation';
 import type { FileRequest, FolderRequest } from './host-contract';
@@ -154,25 +154,31 @@ export default class T3Plugin extends Plugin {
     this.addCommand({id:'focus-workspace',name:'Focus workspace',callback:()=>{
       void this.openWorkspace().then(()=>this.app.workspace.leftSplit.collapse()).catch(()=>new Notice('Could not focus T3 Code.'));
     }});
-    const add = (editor: import('obsidian').Editor, view: import('obsidian').MarkdownView, selection: boolean) => {
+    const appendText = (text: string) => {
+      void this.openWorkspace().then(target => target.appendContext(text)).catch(error => new Notice(error instanceof Error ? error.message : 'Could not add context to T3.'));
+    };
+    const addSelection = (editor: import('obsidian').Editor, view: import('obsidian').MarkdownView) => {
       if (!view.file) { new Notice('Open a Markdown note before adding context.'); return; }
-      const captured = captureContext(editor, view.file.path, selection);
-      void this.openWorkspace().then(target => target.appendContext(encodeContext(captured))).catch(error => new Notice(error instanceof Error ? error.message : 'Could not add context to T3.'));
+      appendText(encodeContext(captureContext(editor, view.file.path, true)));
     };
     this.addCommand({id:'add-selection',name:'Add selection to T3',editorCheckCallback:(checking,editor,view) => {
       if (!editor.getSelection() || !view.file) return false;
-      if (!checking) add(editor, view as import('obsidian').MarkdownView, true);
+      if (!checking) addSelection(editor, view as import('obsidian').MarkdownView);
       return true;
     }});
-    this.addCommand({id:'add-note',name:'Add current note to T3',editorCallback:(editor,view) => add(editor, view as import('obsidian').MarkdownView, false)});
+    this.addCommand({id:'add-note',name:'Add current note to T3',checkCallback:checking => {
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (!view?.file) return false;
+      if (!checking) appendText(encodeNoteLink(view.file.path));
+      return true;
+    }});
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       if (!view.file) return;
       if (view instanceof MarkdownView) this.draftNotes?.addMenuItems(menu,view);
-      const note = captureContext(editor, view.file.path, false);
-      const selection = editor.getSelection() ? captureContext(editor, view.file.path, true) : null;
-      const append = (context: typeof note) => { void this.openWorkspace().then(target => target.appendContext(encodeContext(context))).catch(error => new Notice(String(error))); };
-      menu.addItem(item => item.setTitle('Add selection to T3').setIcon('text-select').setDisabled(!selection).onClick(() => {if(selection) append(selection);}));
-      menu.addItem(item => item.setTitle('Add current note to T3').setIcon('file-text').onClick(() => append(note)));
+      const notePath = view.file.path;
+      const selection = editor.getSelection() ? captureContext(editor, notePath, true) : null;
+      menu.addItem(item => item.setTitle('Add selection to T3').setIcon('text-select').setDisabled(!selection).onClick(() => {if(selection) appendText(encodeContext(selection));}));
+      menu.addItem(item => item.setTitle('Add current note to T3').setIcon('file-text').onClick(() => appendText(encodeNoteLink(notePath))));
     }));
     const indexNote = (file: TFile) => {
       if (file.extension.toLowerCase() === 'md') this.aliases.update({path:file.path,aliases:metadataAliases(this.app.metadataCache.getFileCache(file)?.frontmatter?.aliases)});
