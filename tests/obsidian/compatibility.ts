@@ -57,6 +57,11 @@ export async function checkCompatibility(app: any) {
     check(t3Rect.width>0 && noteRect.width>0 && noteRect.left>=t3Rect.right-2,'Split note must appear to the right of T3');
     await until(()=>split.view.editor.lineCount()===110 && split.view.editor.getCursor().line!==0);
     check(split.view.editor.getCursor().line===64 && split.view.editor.getCursor().ch===3,'New split editor must retain line 65 column 4 after loading');
+    plugin.settings.notePlacement='split-group';
+    await plugin.openMarkdown({type:'file',id:'placement-shared-split',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),newTab:true},'local',()=>true,view.leaf);
+    const shared=app.workspace.activeLeaf;
+    placementLeaves.push(shared);
+    check(shared?.view.file===placementFile && shared.parent===split.parent && shared!==split,'Shared split placement must open a new tab in the sibling tab group beside T3');
     plugin.settings.notePlacement='tab';
     await plugin.openMarkdown({type:'file',id:'placement-tab',generation:'fixture',environmentId:'local',path:path.join(app.vault.adapter.getBasePath(),placementFile.path),line:1000,column:1000,newTab:true},'local',()=>true,view.leaf);
     const tab=app.workspace.activeLeaf;

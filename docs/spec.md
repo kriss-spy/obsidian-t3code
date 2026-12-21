@@ -102,7 +102,7 @@ For a verified local Markdown file:
 
 1. Resolve its filesystem identity.
 2. Reuse an existing editor for that file when available.
-3. Otherwise, open a note tab in the same tab group as T3 by default. Offer an explicit split option.
+3. Otherwise, open a note tab in the same tab group as T3 by default. Offer explicit options for a shared sibling tab group beside T3 or a new split beside T3.
 4. Apply the supplied line and column within the file's bounds.
 
 Ordinary clicks retain T3's thread-linked file preview. Ctrl/Cmd-click and the chip menu's `Open in default app` action open Markdown in Obsidian. Keep the T3 session and draft intact. Native editors do not become T3 thread panels.
@@ -153,7 +153,7 @@ Keep plugin settings small:
 
 - T3 server connection and connection reset.
 - `Use Obsidian font`, enabled by default.
-- Native Markdown placement: same tab group by default, with an explicit split option.
+- Native Markdown placement: same tab group by default, with explicit options for a shared tab group beside T3 or a new split beside T3.
 - Read-only compatibility status and copyable diagnostics without credentials.
 
 The current vault determines session scope automatically. No provider, model, token-budget, permission, MCP-server, or agent configuration pages belong in this plugin.
