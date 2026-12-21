@@ -84,7 +84,7 @@ export function parseThreadUrl(input: string, configuredOrigin: string): ParsedT
   const environmentId = decodeSegment(parts[0]!);
   const threadId = decodeSegment(parts[1]!);
   if (!environmentId || !threadId) return null;
-  if (!isThreadsPrefix && NON_THREAD_SEGMENTS.has(environmentId.toLowerCase())) return null;
+  if (NON_THREAD_SEGMENTS.has(environmentId.toLowerCase())) return null;
 
   return {
     environmentId,

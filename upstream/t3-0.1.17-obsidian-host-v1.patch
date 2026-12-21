@@ -238,10 +238,10 @@ index 3caafef60..a03a6dcd4 100644
                      variant="outline"
 diff --git a/apps/web/src/components/ObsidianThreadGate.tsx b/apps/web/src/components/ObsidianThreadGate.tsx
 new file mode 100644
-index 000000000..bac23a3a2
+index 000000000..7bc73cd82
 --- /dev/null
 +++ b/apps/web/src/components/ObsidianThreadGate.tsx
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,129 @@
 +import { T } from "gt-react";
 +import type { ReactNode } from "react";
 +import { useAtomValue } from "@effect/atom-react";
@@ -306,6 +306,24 @@ index 000000000..bac23a3a2
 +      : session
 +        ? { ...session, id: session.threadId }
 +        : null;
++  if (
++    target.kind === "server" &&
++    !thread &&
++    (detail.status === "deleted" ||
++      Option.isSome(detail.error) ||
++      (detail.status === "live" && Option.isNone(detail.data)))
++  ) {
++    return (
++      <div>
++        <p>
++          <T>This session is unavailable.</T>
++        </p>
++        <Link to="/">
++          <T>Return to vault sessions</T>
++        </Link>
++      </div>
++    );
++  }
 +  const decision = thread
 +    ? obsidianThreadDecision(
 +        env,
@@ -462,6 +480,24 @@ index 00df0acc5..6565dc0ea 100644
            case "copy-thread-id":
              copyThreadIdToClipboard(thread.id, { threadId: thread.id });
              return;
+diff --git a/apps/web/src/components/ThreadContextChip.tsx b/apps/web/src/components/ThreadContextChip.tsx
+index a5e091764..d5df032f8 100644
+--- a/apps/web/src/components/ThreadContextChip.tsx
++++ b/apps/web/src/components/ThreadContextChip.tsx
+@@ -1,3 +1,4 @@
++import { isObsidianEmbedded } from "../obsidianHost";
+ import { useAtomValue } from "@effect/atom-react";
+ import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+@@ -41,7 +42,7 @@ export function ThreadContextChip(props: {
+   const shellTitle = useAtomValue(shellAtom, selectShellTitle);
+   const shellProjectId = useAtomValue(shellAtom, selectShellProjectId);
+   const lookup = useEnvironmentQuery(
+-    shellTitle === null && props.projectId === undefined
++    !isObsidianEmbedded() && shellTitle === null && props.projectId === undefined
+       ? orchestrationEnvironment.threadLinkMetadata({
+           environmentId,
+           input: { threadIds: [threadId] },
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
 index eb9805034..022c2e16d 100644
 --- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
@@ -659,6 +695,81 @@ index 48e856149..b92868386 100644
          if (isInsideRestingComposerControlScope(event.target)) return;
          composerMentionDragHandlers.onDrop(event);
        }}
+diff --git a/apps/web/src/components/chat/LinkedThreadPage.tsx b/apps/web/src/components/chat/LinkedThreadPage.tsx
+index 76de801e0..eb2934d66 100644
+--- a/apps/web/src/components/chat/LinkedThreadPage.tsx
++++ b/apps/web/src/components/chat/LinkedThreadPage.tsx
+@@ -1,7 +1,8 @@
++import { isObsidianEmbedded } from "../../obsidianHost";
+ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+-import { Navigate } from "@tanstack/react-router";
+-import { useGT } from "gt-react";
++import { Link, Navigate } from "@tanstack/react-router";
++import { T, useGT } from "gt-react";
+ 
+ import { isElectron } from "~/env";
+ import { textDirection } from "~/textDirection";
+@@ -27,6 +28,20 @@ export function LinkedThreadPage(props: {
+ }) {
+   const { viaEnvironmentId, environmentId, threadId } = props;
+   const gt = useGT();
++  if (isObsidianEmbedded()) {
++    return (
++      <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
++        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
++          <p>
++            <T>This linked session is outside this vault.</T>
++          </p>
++          <Link to="/" className="underline">
++            <T>Return to vault sessions</T>
++          </Link>
++        </div>
++      </SidebarInset>
++    );
++  }
+   const own = useEnvironment(environmentId);
+   const connected = own?.connection.phase === "connected";
+   const linkedLabel = useLinkedEnvironments(connected ? null : viaEnvironmentId, environmentId).get(
+diff --git a/apps/web/src/components/chat/LinkedThreadPane.tsx b/apps/web/src/components/chat/LinkedThreadPane.tsx
+index 31cf171b2..d61104ec8 100644
+--- a/apps/web/src/components/chat/LinkedThreadPane.tsx
++++ b/apps/web/src/components/chat/LinkedThreadPane.tsx
+@@ -1,3 +1,4 @@
++import { isObsidianEmbedded } from "../../obsidianHost";
+ import { isLinkedThreadWorking, linkedThreadFailure } from "@t3tools/client-runtime/linked-thread";
+ import type { ScopedThreadRef } from "@t3tools/contracts";
+ import { T, useGT, useMessages, Var } from "gt-react";
+@@ -90,6 +91,29 @@ export function LinkedThread(props: {
+   readonly renderHeader?: (title: string) => ReactNode;
+   /** Connect once without being asked; what it cannot do alone is left to the button. */
+   readonly autoConnect?: boolean;
++}) {
++  if (isObsidianEmbedded()) {
++    return (
++      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
++        <p>
++          <T>This linked session is outside this vault.</T>
++        </p>
++      </div>
++    );
++  }
++  return <UnscopedLinkedThread {...props} />;
++}
++
++function UnscopedLinkedThread(props: {
++  /** The thread whose panel shows it as a tab, or null on the main screen. */
++  readonly panelRef: ScopedThreadRef | null;
++  readonly surface: LinkedThreadSurface;
++  /** Whether it is showing; the stream runs only while it is. */
++  readonly visible: boolean;
++  /** What sits above the timeline on the main screen; a tab already names the thread. */
++  readonly renderHeader?: (title: string) => ReactNode;
++  /** Connect once without being asked; what it cannot do alone is left to the button. */
++  readonly autoConnect?: boolean;
+ }) {
+   const { surface, panelRef } = props;
+   const gt = useGT();
 diff --git a/apps/web/src/components/chat/MarkdownFileLink.tsx b/apps/web/src/components/chat/MarkdownFileLink.tsx
 index 67b6339f3..78c79a321 100644
 --- a/apps/web/src/components/chat/MarkdownFileLink.tsx
@@ -763,6 +874,34 @@ index 67b6339f3..78c79a321 100644
      previous.label === next.label &&
      previous.spoken === next.spoken &&
      previous.copyMarkdown === next.copyMarkdown &&
+diff --git a/apps/web/src/components/chat/MarkdownThreadLink.tsx b/apps/web/src/components/chat/MarkdownThreadLink.tsx
+index 4373272d1..503f94e80 100644
+--- a/apps/web/src/components/chat/MarkdownThreadLink.tsx
++++ b/apps/web/src/components/chat/MarkdownThreadLink.tsx
+@@ -1,3 +1,4 @@
++import { isObsidianEmbedded } from "../../obsidianHost";
+ import { useAtomValue } from "@effect/atom-react";
+ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+@@ -68,7 +69,9 @@ export function MarkdownThreadLink(props: {
+     writtenRef.environmentId,
+   ).get(writtenRef.environmentId);
+   // A shell cached from an earlier connection does not make the thread open there now.
++  const embedded = isObsidianEmbedded();
+   const linked =
++    !embedded &&
+     resolveLinkedThreadOpen({
+       environmentId: writtenRef.environmentId,
+       viaEnvironmentId: props.environmentId,
+@@ -77,7 +80,7 @@ export function MarkdownThreadLink(props: {
+     }) === "linked";
+   const reachable = saved && !linked;
+   const lookup = useEnvironmentQuery(
+-    written === null && reachable
++    !embedded && written === null && reachable
+       ? orchestrationEnvironment.threadLinkMetadata({
+           environmentId: writtenRef.environmentId,
+           input: { threadIds: candidates.map((ref) => ref.threadId) },
 diff --git a/apps/web/src/components/chat/OpenInPicker.tsx b/apps/web/src/components/chat/OpenInPicker.tsx
 index 42841a22c..aca845bed 100644
 --- a/apps/web/src/components/chat/OpenInPicker.tsx

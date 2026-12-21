@@ -202,6 +202,32 @@ async function findExistingLeaf(
   return undefined;
 }
 
+async function resolveExternalMarkdown(
+  app: App,
+  vaultRoot: string,
+  localEnvironmentId: string,
+  environmentId: string,
+  filePath: string,
+): Promise<ResolvedVaultFile | null> {
+  if (environmentId !== localEnvironmentId || !path.isAbsolute(filePath) || !/\.md$/i.test(filePath)) return null;
+  // Never follow a symlink inside the vault to an external file.
+  if (containsDirectory(vaultRoot, path.resolve(filePath))) return null;
+  let resolved: string;
+  try {
+    resolved = await realpath(filePath);
+    if (!(await stat(resolved)).isFile()) return null;
+  } catch {
+    return null;
+  }
+  if (!/\.md$/i.test(resolved) || containsDirectory(vaultRoot, resolved)) return null;
+  const file = externalMarkdownFile(app, resolved);
+  if (!file) {
+    new Notice('Could not open Markdown file in Obsidian.');
+    return null;
+  }
+  return { resolved, file, viewType: 'markdown' };
+}
+
 export async function canOpenLocalFile(
   app: App,
   vaultRoot: string,
@@ -221,7 +247,9 @@ export async function openLocalFile(
   anchor?: WorkspaceLeaf,
   placement: NotePlacement = 'tab',
 ): Promise<boolean> {
-  const target = await resolveVaultFile(app, vaultRoot, localEnvironmentId, request.environmentId, request.path);
+  const target =
+    (await resolveVaultFile(app, vaultRoot, localEnvironmentId, request.environmentId, request.path)) ??
+    (await resolveExternalMarkdown(app, vaultRoot, localEnvironmentId, request.environmentId, request.path));
   if (!target || !isCurrent()) return false;
   const { resolved, viewType } = target;
   let { file } = target;

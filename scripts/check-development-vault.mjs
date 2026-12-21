@@ -53,7 +53,7 @@ try {
     if (leaves.length !== 1) throw new Error('Open duplicated the workspace');
     const view = leaves[0].view;
     if (view.contentEl.querySelector('webview')) throw new Error('Unsupported guest mounted');
-    if (!plugin.diagnostic.includes('0.1.11, protocol 2')) throw new Error('Descriptor not checked: ' + plugin.diagnostic);
+    if (!plugin.diagnostic.includes('0.1.17, protocol 2')) throw new Error('Descriptor not checked: ' + plugin.diagnostic);
     await view.setState({target:'/pair?token=fixture-secret'}, {});
     if (JSON.stringify(view.getState()).includes('fixture-secret')) throw new Error('Pairing URL persisted');
     await plugin.saveSettings();
@@ -73,7 +73,7 @@ try {
     if (document.querySelector('.t3-code-guest')) throw new Error('Guest leaked after disable');
     await app.plugins.enablePlugin('threecode');
     await app.plugins.plugins['threecode'].openWorkspace();
-    if (!app.plugins.plugins['threecode'].diagnostic.includes('0.1.11, protocol 2')) throw new Error('Reload retained an old plugin instance');
+    if (!app.plugins.plugins['threecode'].diagnostic.includes('0.1.17, protocol 2')) throw new Error('Reload retained an old plugin instance');
     return {singleWorkspace:true, unsupportedGuestUnmounted:true, descriptorChecked:true,
       credentialsNotPersisted:true, partitionResetIsolated:true, reset, reload:true, diagnostic:app.plugins.plugins['threecode'].diagnostic};
   })()`);

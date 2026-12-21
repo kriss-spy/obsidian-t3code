@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- Update the embedded T3 client to upstream `v0.1.17` (`7d83e0cad934e53da313b1e4e410695d9706669d`), packaged under `components-0.4.0`.
+- Fix severe typing lag in the embedded `v0.1.17` composer caused by re-entrant synchronous draft storage flushes.
+- Add **Obsidian** to the top-bar **Open** menu and file context menus for all local vault files with a registered Obsidian viewer (Markdown, PDFs, images, audio/video, Canvas, Bases, and plugin-registered viewers) (#31).
+- Open T3 thread URLs (`https://app.t3.codes/threads/...` and configured server-origin thread URLs) directly inside the Obsidian T3 Code tab, and add a **Copy Markdown link** action to the thread context menu (#30).
+- Add a **Shared tab group beside T3** placement option so opening multiple notes reuses one sibling tab group beside T3 (#35).
+- Change **Add current note to T3** to insert a T3 file-mention link instead of pasting the entire note body, using canonical paths so nested projects and worktrees resolve the exact note (#36).
+- Format **Add selection to T3** with a linked `Source:` header and `<selection>` boundaries.
+- Fix Obsidian theme palette mapping for citation highlights, settings switches, and composer surfaces (#33, #34).
+- Block remote linked-thread views and unscoped thread metadata lookups inside the embedded vault workspace, and handle deleted/unavailable thread routes cleanly.
+- After updating the plugin, select **Download necessary files** in T3 Code settings to install `components-0.4.0`.
+
 ## 0.3.2
 
 - Fix Ctrl-click and Cmd-click opening Markdown at the wrong line while a new Obsidian editor loads.

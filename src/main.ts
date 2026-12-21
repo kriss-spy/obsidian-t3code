@@ -158,9 +158,13 @@ export default class T3Plugin extends Plugin {
     const appendText = (text: string) => {
       void this.openWorkspace().then(target => target.appendContext(text)).catch(error => new Notice(error instanceof Error ? error.message : 'Could not add context to T3.'));
     };
+    const absoluteNotePath = (filePath: string) =>
+      /^file:(?=\/|[A-Za-z]:[\\/])/.test(filePath) || path.isAbsolute(filePath)
+        ? filePath
+        : path.join(this.vaultRoot, filePath);
     const addSelection = (editor: import('obsidian').Editor, view: import('obsidian').MarkdownView) => {
       if (!view.file) { new Notice('Open a Markdown note before adding context.'); return; }
-      appendText(encodeContext(captureContext(editor, view.file.path, true)));
+      appendText(encodeContext(captureContext(editor, absoluteNotePath(view.file.path), true)));
     };
     this.addCommand({id:'add-selection',name:'Add selection to T3',editorCheckCallback:(checking,editor,view) => {
       if (!editor.getSelection() || !view.file) return false;
@@ -170,13 +174,13 @@ export default class T3Plugin extends Plugin {
     this.addCommand({id:'add-note',name:'Add current note to T3',checkCallback:checking => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (!view?.file) return false;
-      if (!checking) appendText(encodeNoteLink(view.file.path));
+      if (!checking) appendText(encodeNoteLink(absoluteNotePath(view.file.path)));
       return true;
     }});
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       if (!view.file) return;
       if (view instanceof MarkdownView) this.draftNotes?.addMenuItems(menu,view);
-      const notePath = view.file.path;
+      const notePath = absoluteNotePath(view.file.path);
       const selection = editor.getSelection() ? captureContext(editor, notePath, true) : null;
       menu.addItem(item => item.setTitle('Add selection to T3').setIcon('text-select').setDisabled(!selection).onClick(() => {if(selection) appendText(encodeContext(selection));}));
       menu.addItem(item => item.setTitle('Add current note to T3').setIcon('file-text').onClick(() => appendText(encodeNoteLink(notePath))));

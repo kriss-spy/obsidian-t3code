@@ -12,7 +12,7 @@ if(app.vault.adapter.getBasePath()!==root)throw Error('Wrong vault');
 const p=app.plugins.plugins.threecode;
 const leaf=app.workspace.getLeavesOfType('t3-code-workspace')[0],v=leaf.view;
 const env=v.bridge.session.localEnvironmentId;
-const opened=await p.openMarkdown({type:'file',id:'macos-fixture',generation:v.bridge.session.generation,environmentId:env,path:root+'/Mac test 空 格.md',line:5,column:1,newTab:false},env,()=>true,leaf);
+const opened=await p.openFile({type:'file',id:'macos-fixture',generation:v.bridge.session.generation,environmentId:env,path:root+'/Mac test 空 格.md',line:5,column:1,newTab:false},env,()=>true,leaf);
 if(!opened)throw Error('Markdown declined');
 const md=app.workspace.getLeavesOfType('markdown').find(l=>l.view.file?.path==='Mac test 空 格.md');
 if(!md||md.view.editor.getCursor().line!==4)throw Error('Markdown or cursor missing');

@@ -377,6 +377,21 @@ test('canOpenLocalFile and openLocalFile support registered vault viewers and re
         type:'file', id:'1', generation:'g', environmentId:'local', path:rejected, newTab:false,
       }), false, `should reject open for ${rejected}`);
     }
+    const externalFile = {path:'file:' + path.join(outside, 'external.md'), extension:'md'};
+    const appWithExternal = {
+      ...app,
+      vault:{
+        ...app.vault,
+        getFileByPath:(rel:string) => rel === externalFile.path ? externalFile : (files.get(rel) ?? null),
+      },
+    };
+    assert.equal(await module.exports.canOpenLocalFile(appWithExternal as any, vault, 'local', path.join(outside, 'external.md')), false, 'Open menu should keep external Markdown excluded');
+    assert.equal(await module.exports.openLocalFile(appWithExternal as any, vault, 'local', {
+      type:'file', id:'1', generation:'g', environmentId:'local', path:path.join(outside, 'external.md'), newTab:true,
+    }), true, 'explicit Markdown opening should support external local Markdown via file: adapter');
+    assert.equal(await module.exports.openLocalFile(appWithExternal as any, vault, 'local', {
+      type:'file', id:'1', generation:'g', environmentId:'local', path:path.join(vault, 'escape.pdf'), newTab:false,
+    }), false);
     assert.equal(await module.exports.canOpenLocalFile(app as any, vault, 'local', path.join(vault, 'manual.pdf'), 'remote'), false);
 
     delete registry.canvas;

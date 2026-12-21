@@ -17,7 +17,7 @@ export async function checkCompatibility(app:any) {
   const root=app.vault.adapter.getBasePath();
   const request={type:'folder' as const,id:'folder-test',generation:'test',environmentId:'local',route:'/',path:root+'/Parent/Child'};
   let plugin=app.plugins.plugins.threecode;
-  const run=(folderAction:FolderAction)=>{plugin.settings.folderAction=folderAction;return plugin.openMarkdown(request,'local');};
+  const run=(folderAction:FolderAction)=>{plugin.settings.folderAction=folderAction;return plugin.openFile(request,'local');};
   check(plugin.settings.folderAction==='default','Existing installs default to native folder behavior');
   await new Promise(resolve=>setTimeout(resolve,1000));
   Array.from(document.querySelectorAll('button')).find(button=>button.textContent==='Maybe later')?.click();

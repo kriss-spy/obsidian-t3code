@@ -64,12 +64,12 @@ export class T3View extends ItemView {
     this.cssKey = undefined;
     this.fontCSS = undefined;
   }
-  connect(transientURL?: string): Promise<void> {
-    const task = this.connectOnce(transientURL);
+  connect(transientURL?: string, expectedEnvironmentId?: string): Promise<void> {
+    const task = this.connectOnce(transientURL, expectedEnvironmentId);
     this.connecting = task;
     return task;
   }
-  private async connectOnce(transientURL?: string) {
+  private async connectOnce(transientURL?: string, expectedEnvironmentId?: string) {
     this.disconnect();
     const generation = this.generation;
     const hostWindow = this.contentEl.ownerDocument.defaultView ?? window;
@@ -88,6 +88,9 @@ export class T3View extends ItemView {
       if (response.status !== 200) throw new Error('T3 descriptor unavailable.');
       const descriptor = parseDescriptor(response.json);
       if (!compatibility(descriptor).supported) throw new Error(compatibility(descriptor).message);
+      if (expectedEnvironmentId && descriptor.environmentId !== expectedEnvironmentId) {
+        throw new Error('This T3 thread belongs to a different T3 environment.');
+      }
       this.environmentId = descriptor.environmentId;
       const releaseClient = await attachLocalClient(partitionFor(this.plugin.vaultRoot, origin), origin, this.plugin.componentDirectory);
       if (!current()) { await releaseClient(); return; }
@@ -237,7 +240,7 @@ export class T3View extends ItemView {
       }
     }
     this.route = target.route;
-    await this.connect(target.route);
+    await this.connect(target.route, target.environmentId);
     this.guest?.focus();
   }
   async invalidateAliases() { try { await this.bridge?.invalidateAliases(); } catch { /* A closing guest has no search to refresh. */ } }
