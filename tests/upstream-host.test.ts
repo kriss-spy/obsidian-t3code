@@ -51,17 +51,24 @@ test('pinned patch starts empty until handshake and host verdict; metadata chang
   assert.equal(e.scopeObsidianSnapshot('local', {...snapshot, threads:[{...snapshot.threads[0], worktreePath:'/outside'}]}).threads.length, 0);
   assert.equal(e.scopeObsidianSnapshot('local', {...snapshot, projects:[], threads:[]}).threads.length, 0);
 });
-test('semantic Markdown hook preserves environment, location and modifier intent', async () => {
+test('semantic file hook preserves environment, location and modifier intent for vault files', async () => {
   const {api, exports:e} = load();
   api.initialize({generation:'g', environmentId:'local'});
-  const result = e.openObsidianMarkdown({environmentId:'local', path:'/vault/空 格#.md', line:3, newTab:true});
+  const result = e.openObsidianFile({environmentId:'local', path:'/vault/空 格#.md', line:3, newTab:true});
   const [request] = api.drain();
   assert.equal(request.type, 'file'); assert.equal(request.path, '/vault/空 格#.md');
   assert.equal(request.line, 3); assert.equal(request.newTab, true);
   api.reply({id:request.id, generation:'g', handled:true});
   assert.equal(await result, true);
-  for (const input of [{environmentId:'remote', path:'/a.md'}, {environmentId:'local', path:'/a.ts'}, {environmentId:'local', path:'relative.md'}]) {
-    assert.equal(await e.openObsidianMarkdown({...input, newTab:false}), false);
+  for (const filePath of ['/vault/manual.pdf', '/vault/diagram.png', '/vault/board.canvas', '/vault/tasks.base']) {
+    const opening = e.openObsidianFile({environmentId:'local', path:filePath, newTab:false});
+    const [req] = api.drain();
+    assert.equal(req.type, 'file'); assert.equal(req.path, filePath);
+    api.reply({id:req.id, generation:'g', handled:true});
+    assert.equal(await opening, true);
+  }
+  for (const input of [{environmentId:'remote', path:'/a.md'}, {environmentId:'local', path:'relative.md'}]) {
+    assert.equal(await e.openObsidianFile({...input, newTab:false}), false);
   }
   assert.equal(api.drain().length, 0);
 });
@@ -162,15 +169,20 @@ test('public composer target rejects old routes, generations and replaced regist
   assert.equal(await api.prepareComposer('/different'),null);
 });
 
-test('native menu checks require a host verdict and decline stale routes and ordinary clients', async () => {
+test('native menu checks require a host verdict for supported files and decline stale routes and ordinary clients', async () => {
   const {api,exports:e}=load();api.initialize({generation:'g',environmentId:'local'});
-  const verified=e.verifyObsidianMarkdown('local','/vault/note.md');const [r]=api.drain();
-  assert.equal(r.type,'file-check');api.reply({id:r.id,generation:'g',handled:true});assert.equal(await verified,true);
-  assert.equal(await e.verifyObsidianMarkdown('remote','/vault/note.md'),false);
-  assert.equal(await e.verifyObsidianMarkdown('local','/vault/note.ts'),false);
-  assert.equal(await load(false).exports.verifyObsidianMarkdown('local','/vault/note.md'),false);
+  for (const filePath of ['/vault/note.md', '/vault/manual.pdf', '/vault/diagram.png', '/vault/board.canvas', '/vault/tasks.base']) {
+    const verified=e.verifyObsidianFile('local',filePath);const [r]=api.drain();
+    assert.equal(r.type,'file-check');assert.equal(r.path,filePath);
+    api.reply({id:r.id,generation:'g',handled:true});assert.equal(await verified,true);
+  }
+  const unsupported=e.verifyObsidianFile('local','/vault/note.ts');const [u]=api.drain();
+  assert.equal(u.type,'file-check');api.reply({id:u.id,generation:'g',handled:false});assert.equal(await unsupported,false);
+  assert.equal(await e.verifyObsidianFile('remote','/vault/note.md'),false);
+  assert.equal(await e.verifyObsidianFile('local','relative.pdf'),false);
+  assert.equal(await load(false).exports.verifyObsidianFile('local','/vault/note.md'),false);
   const next=load();next.api.initialize({generation:'g',environmentId:'local'});
-  const stale=next.exports.verifyObsidianMarkdown('local','/vault/note.md');const [check]=next.api.drain();
+  const stale=next.exports.verifyObsidianFile('local','/vault/note.md');const [check]=next.api.drain();
   next.location.pathname='/local/other';next.api.reply({id:check.id,generation:'g',handled:true});assert.equal(await stale,false);
 });
 test('reference drops preserve the intended composer and leave ordinary attachments to T3', async () => {

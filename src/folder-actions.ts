@@ -4,7 +4,7 @@ import { Notice, type App, type TFolder, type WorkspaceLeaf } from 'obsidian';
 import type { FolderRequest } from './host-contract';
 import type { Settings } from './settings';
 import { containsDirectory } from './scope';
-import { openLocalMarkdown } from './navigation';
+import { openLocalFile } from './navigation';
 
 export const folderActions = {
   default: 'T3 Code default',
@@ -63,7 +63,7 @@ export async function handleFolderAction(app: App, vaultRoot: string, environmen
       if (!notePath) { new Notice('Set a folder note filename ending in .md without a directory path.'); return true; }
       const note = app.vault.getFileByPath(notePath);
       if (!note) { new Notice('Folder note not found: ' + notePath); return true; }
-      await openLocalMarkdown(app,vaultRoot,environmentId,{...request,type:'file',path:path.join(vaultRoot,note.path),newTab:true},isCurrent,anchor,settings.notePlacement);
+      await openLocalFile(app,vaultRoot,environmentId,{...request,type:'file',path:path.join(vaultRoot,note.path),newTab:true},isCurrent,anchor,settings.notePlacement);
     } else if (action === 'notebook') {
       if (!await integration(app,'notebook-navigator')!.api!.navigation!.navigateToFolder(folder)) throw Error('Notebook Navigator could not reveal this folder.');
     } else if (action === 'explorer') {

@@ -113,3 +113,26 @@ test('reading reference insertion keeps the captured composer identity and rejec
   assert.equal(inserted.length,2);
   bridge.close();
 });
+
+test('file-check requests verify route, environment and absolute path before delegating to host eligibility', async () => {
+  const session = new HostSession('/vault', 'local');
+  let environmentId = 'local', route = '/current', filePath = '/vault/manual.pdf', eligible = true;
+  const checked: string[] = [];
+  const replies: Array<{handled:boolean}> = [];
+  const guest = {getURL:() => 'http://127.0.0.1:3773/current', executeJavaScript:async (code:string) => {
+    if (code.includes('drain')) return [{type:'file-check', id:'1', generation:session.generation, environmentId, path:filePath, route}];
+    replies.push(JSON.parse(code.slice(code.indexOf('reply(') + 6, -1)));
+    return true;
+  }};
+  const bridge = new HostBridge(guest, 'http://127.0.0.1:3773', session, async () => false, undefined, undefined, undefined, undefined, undefined, async request => {
+    checked.push(request.path);
+    return eligible;
+  });
+  await bridge.poll(); assert.equal(replies.at(-1)?.handled, true);
+  eligible = false; await bridge.poll(); assert.equal(replies.at(-1)?.handled, false);
+  eligible = true; environmentId = 'remote'; await bridge.poll(); assert.equal(replies.at(-1)?.handled, false);
+  environmentId = 'local'; route = '/stale'; await bridge.poll(); assert.equal(replies.at(-1)?.handled, false);
+  route = '/current'; filePath = 'relative.pdf'; await bridge.poll(); assert.equal(replies.at(-1)?.handled, false);
+  assert.deepEqual(checked, ['/vault/manual.pdf', '/vault/manual.pdf']);
+  bridge.close();
+});

@@ -107,7 +107,7 @@ For a verified local Markdown file:
 
 Ordinary clicks retain T3's thread-linked file preview. Ctrl/Cmd-click and the chip menu's `Open in default app` action open Markdown in Obsidian. Keep the T3 session and draft intact. Native editors do not become T3 thread panels.
 
-The workspace file explorer’s **Open with** submenu and file-preview editor dropdown also offer **Open in Obsidian** after a local Markdown filesystem check. This action does not change the preferred editor or register a server-global editor.
+The workspace file explorer’s **Open with** submenu and file-preview **Open** dropdown also offer **Obsidian** for local vault files with a registered Obsidian viewer (including Markdown, PDFs, images, Canvas files, Bases, and other Obsidian-viewable extensions), after host-side vault and viewer eligibility checks. Unsupported files and files outside the vault do not offer Obsidian.
 
 Use normal vault files for paths inside the vault. Use Obsidian's core external-file support for other local Markdown files. Isolate the tested `file:` lookup convention behind a compatibility adapter. Do not copy external files into the vault or implement virtual files by patching Obsidian internals.
 
