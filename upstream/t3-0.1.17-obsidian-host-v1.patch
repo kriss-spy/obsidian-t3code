@@ -1552,7 +1552,7 @@ index cd2d42de9..8b58c9569 100644
  
  describe("composerDraftStore thread contexts", () => {
 diff --git a/apps/web/src/composerDraftStore.ts b/apps/web/src/composerDraftStore.ts
-index 58223a076..124e638d9 100644
+index 58223a076..006767b89 100644
 --- a/apps/web/src/composerDraftStore.ts
 +++ b/apps/web/src/composerDraftStore.ts
 @@ -108,6 +108,7 @@ import {
@@ -1563,7 +1563,15 @@ index 58223a076..124e638d9 100644
  import { useShallow } from "zustand/react/shallow";
  import { draftModelSelectionApplies } from "./lib/chatThreadActions";
  import { createDeferredStorage, createMemoryStorage } from "./lib/storage";
-@@ -307,7 +308,11 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
+@@ -299,6 +300,7 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
+   COMPOSER_PERSIST_DEBOUNCE_MS,
+ );
+ 
++let flushingObsidianPersist = false;
+ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
+   getItem: (name) => {
+     const raw = composerDebouncedStorage.getItem(name);
+@@ -307,7 +309,19 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
      }
      return JSON.parse(raw) as StorageValue<ComposerPersistState>;
    },
@@ -1571,11 +1579,33 @@ index 58223a076..124e638d9 100644
 +  setItem: (name, value) => {
 +    composerDebouncedStorage.setItem(name, value);
 +    // Obsidian can destroy a guest without delivering beforeunload.
-+    if (isObsidianEmbedded()) composerDebouncedStorage.flush();
++    // Guard against re-entrant setState from confirmWrittenAttachments during flush.
++    if (isObsidianEmbedded() && !flushingObsidianPersist) {
++      flushingObsidianPersist = true;
++      try {
++        composerDebouncedStorage.flush();
++      } finally {
++        flushingObsidianPersist = false;
++      }
++    }
 +  },
    removeItem: (name) => composerDebouncedStorage.removeItem(name),
  };
  
+@@ -2842,6 +2856,13 @@ function verifyPersistedAttachments(
+ }
+ 
+ function confirmWrittenAttachments(written: PersistedComposerDraftStoreState): void {
++  if (
++    !Object.values(composerDraftStore.getState().draftsByThreadKey).some(
++      (draft) => draft.nonPersistedImageIds.length > 0,
++    )
++  ) {
++    return;
++  }
+   composerDraftStore.setState((state) => {
+     let nextDraftsByThreadKey: Record<string, ComposerThreadDraftState> | null = null;
+     for (const [threadKey, draft] of Object.entries(state.draftsByThreadKey)) {
 diff --git a/apps/web/src/connection/platform.ts b/apps/web/src/connection/platform.ts
 index 4b0c60dc0..d2249ad1b 100644
 --- a/apps/web/src/connection/platform.ts

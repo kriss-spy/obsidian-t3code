@@ -5,8 +5,8 @@ export const COMPONENT_ASSETS: Record<'core' | 'fonts', ComponentAsset> = {
     "version": "0.4.0",
     "kind": "core",
     "url": "https://github.com/kriss-spy/obsidian-t3code/releases/download/components-0.4.0/t3-core-0.4.0.json.gz",
-    "sha256": "cc81a99b55904d88d6a76c7d6a680d69cb01f45c557a7498c80ae654a23ddc4d",
-    "bytes": 27374682
+    "sha256": "f337859d43b6912166580c8b71cdda814c5995757be45ffaef8302403087a5d0",
+    "bytes": 27374498
   },
   "fonts": {
     "version": "0.4.0",
