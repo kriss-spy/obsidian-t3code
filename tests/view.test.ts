@@ -105,3 +105,44 @@ test('unrelated appearance updates do not replace an unchanged stylesheet',async
   await f.view.syncAppearance();
   assert.equal(f.pending.length,1);assert.deepEqual(f.removed,[]);
 });
+
+test('openThread navigates in-page when connected, enforces environment match, and falls back to connect', async () => {
+  const f = fixture();
+  const envId = 'a3e15b91-4469-48c9-a595-7d9031003099';
+  const threadId = '77f859c9-4b68-4d72-83bd-8eb2805a665a';
+  const target = { environmentId: envId, threadId, route: `/${envId}/${threadId}`, hosted: true };
+  let saved = 0;
+  Object.assign(f.plugin, { saveSettings: async () => { saved++; } });
+  const opened: Array<[string, string]> = [];
+  let inPageResult = true;
+  Object.assign(f.view, {
+    environmentId: envId,
+    bridge: {
+      openThread: async (env: string, thread: string) => {
+        opened.push([env, thread]);
+        return inPageResult;
+      },
+    },
+  });
+
+  await f.view.openThread(target);
+  assert.deepEqual(opened, [[envId, threadId]]);
+  assert.equal(f.view.getState().target, `/${envId}/${threadId}`);
+  assert.equal(saved, 1);
+  assert.equal(f.focusCount(), 1);
+
+  await assert.rejects(
+    f.view.openThread({ ...target, environmentId: 'other-env', route: `/other-env/${threadId}` }),
+    /different T3 environment/,
+  );
+
+  inPageResult = false;
+  const connectedRoutes: Array<string | undefined> = [];
+  Object.assign(f.view, {
+    connect: async (route?: string) => {
+      connectedRoutes.push(route);
+    },
+  });
+  await f.view.openThread(target);
+  assert.deepEqual(connectedRoutes, [`/${envId}/${threadId}`]);
+});

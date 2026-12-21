@@ -338,3 +338,33 @@ test('folder hook preserves semantic path, environment and route and declines re
   const stale=e.openObsidianFolder({environmentId:'local',path:'/vault/folder'});const [next]=api.drain();location.pathname='/other/thread';
   api.reply({id:next.id,generation:'g',handled:false});assert.equal(await stale,true);
 });
+
+test('openThread delegates to the registered navigator and rejects stale generation, wrong environment, or unsafe thread ids', async () => {
+  const {api, exports: e} = load();
+  api.initialize({generation: 'g', environmentId: 'local'});
+  assert.equal(await api.openThread({generation: 'g', environmentId: 'local', threadId: 't1'}), false);
+
+  const navigated: Array<{environmentId: string; threadId: string}> = [];
+  const unregister = e.registerObsidianThreadNavigator(async (input: {environmentId: string; threadId: string}) => {
+    navigated.push({environmentId: input.environmentId, threadId: input.threadId});
+    return true;
+  });
+
+  assert.equal(await api.openThread({generation: 'g', environmentId: 'local', threadId: 't1'}), true);
+  assert.deepEqual(navigated, [{environmentId: 'local', threadId: 't1'}]);
+
+  for (const bad of [
+    {generation: 'stale', environmentId: 'local', threadId: 't1'},
+    {generation: 'g', environmentId: 'remote', threadId: 't1'},
+    {generation: 'g', environmentId: 'local', threadId: ''},
+    {generation: 'g', environmentId: 'local', threadId: '../escape'},
+    {generation: 'g', environmentId: 'local', threadId: 'a/b'},
+    {generation: 'g', environmentId: 'local', threadId: 'a\0b'},
+  ]) {
+    assert.equal(await api.openThread(bad), false);
+  }
+  assert.equal(navigated.length, 1);
+
+  unregister();
+  assert.equal(await api.openThread({generation: 'g', environmentId: 'local', threadId: 't2'}), false);
+});

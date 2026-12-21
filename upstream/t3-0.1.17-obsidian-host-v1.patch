@@ -427,7 +427,7 @@ index 000000000..7762b1644
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 00df0acc5..c1669609d 100644
+index 00df0acc5..6565dc0ea 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -1,3 +1,4 @@
@@ -435,6 +435,33 @@ index 00df0acc5..c1669609d 100644
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
  import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
  import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
+@@ -251,6 +252,7 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
+ import { titleRegenerationToast } from "./threadTitleRegenerationToast";
+ import { copyThreadReference } from "../lib/copyThreadReference";
+ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
++import { formatHostedThreadLink } from "@t3tools/shared/threadLinks";
+ import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
+ import { Button } from "./ui/button";
+ import { SidebarContent, SidebarGroup, SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
+@@ -3541,6 +3543,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+               threadChipCopyTarget(threadRef, thread.title, configuredHostedAppUrl(), messages),
+             );
+             return;
++          case "copy-obsidian-link": {
++            const hostedUrl = configuredHostedAppUrl();
++            const target = threadChipCopyTarget(threadRef, thread.title, hostedUrl, messages);
++            void copyThreadReference(
++              {
++                ...target,
++                value: formatHostedThreadLink(threadRef, thread.title, hostedUrl),
++              },
++              { notifySuccess: true },
++            );
++            return;
++          }
+           case "copy-thread-id":
+             copyThreadIdToClipboard(thread.id, { threadId: thread.id });
+             return;
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
 index eb9805034..022c2e16d 100644
 --- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
@@ -1409,6 +1436,60 @@ index 0a00a5454..768e7eb21 100644
    });
    if (drafts.length === 0) {
      return null;
+diff --git a/apps/web/src/components/threadActionMenu.logic.ts b/apps/web/src/components/threadActionMenu.logic.ts
+index 67aee61ea..2ac920fe0 100644
+--- a/apps/web/src/components/threadActionMenu.logic.ts
++++ b/apps/web/src/components/threadActionMenu.logic.ts
+@@ -3,6 +3,7 @@ import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled"
+ import { mSource, msg } from "gt-react";
+ 
+ import type { MessageResolver } from "../i18n/messages";
++import { isObsidianEmbedded } from "../obsidianHost";
+ 
+ export type ThreadActionMenuId =
+   | "find"
+@@ -33,6 +34,7 @@ export type ThreadActionMenuId =
+   | "copy-path"
+   | "copy-branch"
+   | "copy-thread"
++  | "copy-obsidian-link"
+   | "copy-thread-id"
+   | "archive"
+   | "delete";
+@@ -175,6 +177,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
+     "copy-path",
+     "copy-branch",
+     "copy-thread",
++    "copy-obsidian-link",
+     "copy-thread-id",
+   ].includes(action);
+ }
+@@ -508,6 +511,9 @@ export function buildSidebarThreadMenuItems(
+         handOff,
+       ),
+       { id: "copy-thread", label: resolve(msg("Copy link")) },
++      ...(isObsidianEmbedded()
++        ? [{ id: "copy-obsidian-link" as const, label: resolve(msg("Copy Markdown link")) }]
++        : []),
+       {
+         id: "copy",
+         label: resolve(msg({ context: "submenu of other things to copy" })`Copy other`),
+@@ -686,6 +692,15 @@ export function buildThreadActionMenuItems(
+       icon: "message-square",
+       separatorBefore: true,
+     },
++    ...(isObsidianEmbedded()
++      ? [
++          {
++            id: "copy-obsidian-link" as const,
++            label: resolve(msg("Copy Markdown link")),
++            icon: "copy",
++          },
++        ]
++      : []),
+     {
+       id: "copy",
+       label: resolve(msg({ context: "submenu of other things to copy" })`Copy other`),
 diff --git a/apps/web/src/components/workflows/WorkflowsPage.tsx b/apps/web/src/components/workflows/WorkflowsPage.tsx
 index bd8c201a3..5882bc8e1 100644
 --- a/apps/web/src/components/workflows/WorkflowsPage.tsx
@@ -1835,6 +1916,37 @@ index c2a3efb2e..d9cd8a48e 100644
    if (typeof window === "undefined") return false;
    try {
      window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+diff --git a/apps/web/src/hooks/useThreadActionMenu.ts b/apps/web/src/hooks/useThreadActionMenu.ts
+index 592fdee03..e03ef8f70 100644
+--- a/apps/web/src/hooks/useThreadActionMenu.ts
++++ b/apps/web/src/hooks/useThreadActionMenu.ts
+@@ -40,6 +40,7 @@ import { popOutThread } from "../threadPopoutActions";
+ import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
+ import { buildThreadRouteParams } from "../threadRoutes";
+ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
++import { formatHostedThreadLink } from "@t3tools/shared/threadLinks";
+ import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+ import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
+ import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
+@@ -387,6 +388,18 @@ export function useThreadActionMenu(input: {
+             threadChipCopyTarget(threadRef, thread.title, configuredHostedAppUrl(), m),
+           );
+           return;
++        case "copy-obsidian-link": {
++          const hostedUrl = configuredHostedAppUrl();
++          const target = threadChipCopyTarget(threadRef, thread.title, hostedUrl, m);
++          void copyThreadReference(
++            {
++              ...target,
++              value: formatHostedThreadLink(threadRef, thread.title, hostedUrl),
++            },
++            { notifySuccess: true },
++          );
++          return;
++        }
+         case "copy-thread-id":
+           copyThreadIdToClipboard(thread.id, { threadId: thread.id });
+           return;
 diff --git a/apps/web/src/lib/archivedThreadsState.ts b/apps/web/src/lib/archivedThreadsState.ts
 index 1ae36ae3e..b4414273d 100644
 --- a/apps/web/src/lib/archivedThreadsState.ts
@@ -1951,10 +2063,10 @@ index 21a4ca668..6e42b8715 100644
  const cloudConfig = resolveCloudPublicConfig();
 diff --git a/apps/web/src/obsidianHost.ts b/apps/web/src/obsidianHost.ts
 new file mode 100644
-index 000000000..00cdd26d4
+index 000000000..1ad76c704
 --- /dev/null
 +++ b/apps/web/src/obsidianHost.ts
-@@ -0,0 +1,756 @@
+@@ -0,0 +1,785 @@
 +// Opt-in host protocol; ordinary browser and desktop clients retain their existing behavior.
 +const SCOPE_COVERAGE = [
 +  "active",
@@ -2293,6 +2405,20 @@ index 000000000..00cdd26d4
 +        )
 +          return false;
 +        return projectActions.open(input);
++      },
++      async openThread(input: ThreadNavigationInput) {
++        if (
++          !initialized ||
++          input.generation !== generation ||
++          input.environmentId !== environmentId ||
++          typeof input.threadId !== "string" ||
++          !input.threadId ||
++          input.threadId.length > 200 ||
++          /[\\/\s\0]/.test(input.threadId) ||
++          !threadNavigator
++        )
++          return false;
++        return threadNavigator(input);
 +      },
 +      invalidateAliases() {
 +        aliasRevision++;
@@ -2660,6 +2786,21 @@ index 000000000..00cdd26d4
 +  existingId: string | null;
 +  route: string;
 +};
++type ThreadNavigationInput = {
++  generation: string;
++  environmentId: string;
++  threadId: string;
++};
++let threadNavigator: ((input: ThreadNavigationInput) => Promise<boolean>) | null = null;
++export function registerObsidianThreadNavigator(
++  navigate: (input: ThreadNavigationInput) => Promise<boolean>,
++) {
++  if (!embedded) return;
++  threadNavigator = navigate;
++  return () => {
++    if (threadNavigator === navigate) threadNavigator = null;
++  };
++}
 +let projectActions: {
 +  roots: () => readonly unknown[];
 +  open: (input: ProjectInput) => Promise<boolean>;
@@ -3011,11 +3152,12 @@ index 0750bbfe5..814f0008e 100644
  
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
 diff --git a/apps/web/src/routes/_chat.tsx b/apps/web/src/routes/_chat.tsx
-index c65ed3902..dbda12fd2 100644
+index c65ed3902..1af997e10 100644
 --- a/apps/web/src/routes/_chat.tsx
 +++ b/apps/web/src/routes/_chat.tsx
-@@ -1,3 +1,20 @@
-+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+@@ -1,4 +1,22 @@
+-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
++import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 +import { inferProjectTitleFromPath } from "@t3tools/client-runtime/state/projects";
 +import { appAtomRegistry } from "../rpc/atomRegistry";
 +import { waitForAtomValue } from "../state/waitForAtomValue";
@@ -3029,18 +3171,36 @@ index c65ed3902..dbda12fd2 100644
 +import {
 +  registerObsidianNewComposer,
 +  registerObsidianProjects,
++  registerObsidianThreadNavigator,
 +  isObsidianRootProject,
 +  isObsidianEmbedded,
 +} from "../obsidianHost";
- import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
++import { Outlet, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
  
  import { ThreadRouteView } from "../components/ThreadRouteView";
-@@ -12,9 +29,73 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+ import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
+@@ -12,9 +30,89 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
  function ChatRouteLayout() {
    // Render both routes here so draft promotion keeps the same ChatView mounted.
    const { shownTarget, modalOpen } = useShownThreadRouteTarget();
 +  const openThread = useNewThreadHandler();
 +  const createProject = useAtomCommand(projectEnvironment.create);
++  const navigate = useNavigate();
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes explicit thread URL navigation through the normal router while the layout is authenticated
++  useEffect(
++    () =>
++      registerObsidianThreadNavigator(async (input) => {
++        await navigate({
++          to: "/$environmentId/$threadId",
++          params: {
++            environmentId: EnvironmentId.make(input.environmentId),
++            threadId: ThreadId.make(input.threadId),
++          },
++        });
++        return true;
++      }),
++    [navigate],
++  );
 +  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes explicit folder actions through the normal project commands while the layout is authenticated
 +  useEffect(
 +    () =>

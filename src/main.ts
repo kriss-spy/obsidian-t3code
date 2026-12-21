@@ -18,6 +18,7 @@ import { defaults, SettingsTab, type Settings } from './settings';
 import { partitionFor, savedTarget, serverOrigin } from './connection';
 import { T3View, VIEW_TYPE } from './view';
 import { DraftNotes } from './draft-notes';
+import { parseThreadUrl, registerThreadLinkClicks } from './thread-links';
 
 export default class T3Plugin extends Plugin {
   settings: Settings = { ...defaults };
@@ -206,9 +207,12 @@ export default class T3Plugin extends Plugin {
         void this.openWorkspace().then(view => view.openProject(folder)).catch(error => new Notice(String(error)));
       }));
     }));
-    const registerDrags = (doc: Document) => registerExplorerDrops(this, doc);
-    registerDrags(this.app.workspace.containerEl.ownerDocument);
-    this.registerEvent(this.app.workspace.on('window-open', window => registerDrags(window.doc)));
+    const registerDocument = (doc: Document) => {
+      registerExplorerDrops(this, doc);
+      registerThreadLinkClicks(this, doc);
+    };
+    registerDocument(this.app.workspace.containerEl.ownerDocument);
+    this.registerEvent(this.app.workspace.on('window-open', window => registerDocument(window.doc)));
     this.registerEvent(this.app.workspace.on('css-change', () => this.syncAppearance()));
   }
   openMarkdown(request: FileRequest | FolderRequest, verifiedEnvironmentId: string, isCurrent?: () => boolean, anchor?: import('obsidian').WorkspaceLeaf) { if (request.type === 'folder') return handleFolderAction(this.app, this.vaultRoot, verifiedEnvironmentId, request, this.settings, isCurrent, anchor); return openLocalMarkdown(this.app, this.vaultRoot, verifiedEnvironmentId, request, isCurrent, anchor, this.settings.notePlacement); }
@@ -253,6 +257,18 @@ export default class T3Plugin extends Plugin {
     const opening = this.openOnce(owner).finally(() => { this.opening.delete(owner); });
     this.opening.set(owner, opening);
     return opening;
+  }
+  async openThreadUrl(url: string): Promise<boolean> {
+    const parsed = parseThreadUrl(url, this.settings.origin);
+    if (!parsed) return false;
+    try {
+      const view = await this.openWorkspace();
+      await view.openThread(parsed);
+      return true;
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : 'Could not open T3 thread.');
+      return false;
+    }
   }
   private async openOnce(owner: Document) {
     const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE).find(leaf => leaf.view.containerEl.ownerDocument === owner);

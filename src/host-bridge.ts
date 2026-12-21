@@ -197,6 +197,15 @@ export class HostBridge {
     const opened = await this.evaluate(`window.t3ObsidianHostV1.openProject(${JSON.stringify({generation:this.session.generation,environmentId:this.session.localEnvironmentId,path:root,existingId,route})})`);
     if (opened !== true) throw new Error('The folder could not be opened, or the T3 target changed.');
   }
+  async openThread(environmentId: string, threadId: string): Promise<boolean> {
+    if (environmentId !== this.session.localEnvironmentId) {
+      throw new Error('This T3 thread belongs to a different T3 environment.');
+    }
+    const opened = await this.evaluate(
+      `typeof window.t3ObsidianHostV1?.openThread === 'function' ? window.t3ObsidianHostV1.openThread(${JSON.stringify({generation:this.session.generation,environmentId,threadId})}) : false`,
+    );
+    return opened === true;
+  }
   async referenceDropTarget(): Promise<ReferenceDropTarget | null> {
     const value = await this.evaluate('window.t3ObsidianHostV1.referenceDropTarget()');
     if (!value || typeof value !== 'object') return null;

@@ -11,10 +11,12 @@ import { createGuest, type Guest } from './guest';
 import { attachEscapeFocus } from './escape-focus';
 import { readObsidianTheme } from './theme';
 import { readObsidianFontCSS } from './fonts';
+import { parseThreadUrl, type ParsedThreadUrl } from './thread-links';
 export const VIEW_TYPE = 't3-code-workspace';
 export class T3View extends ItemView {
   private guest?: Guest;
   private bridge?: HostBridge;
+  private environmentId?: string;
   private generation = 0;
   private route = '/';
   private cleanup: Array<() => void> = [];
@@ -55,6 +57,7 @@ export class T3View extends ItemView {
     for (const fn of this.cleanup.splice(0)) fn();
     this.bridge?.close();
     this.bridge = undefined;
+    this.environmentId = undefined;
     this.guest?.remove();
     this.contentEl.removeClass('t3-code-workspace-connected');
     this.guest = undefined;
@@ -85,6 +88,7 @@ export class T3View extends ItemView {
       if (response.status !== 200) throw new Error('T3 descriptor unavailable.');
       const descriptor = parseDescriptor(response.json);
       if (!compatibility(descriptor).supported) throw new Error(compatibility(descriptor).message);
+      this.environmentId = descriptor.environmentId;
       const releaseClient = await attachLocalClient(partitionFor(this.plugin.vaultRoot, origin), origin, this.plugin.componentDirectory);
       if (!current()) { await releaseClient(); return; }
       this.cleanup.push(() => { void releaseClient(); });
@@ -97,7 +101,7 @@ export class T3View extends ItemView {
       guest.classList.add('t3-code-pending');
       this.guest = guest;
       const session = new HostSession(this.plugin.vaultRoot, descriptor.environmentId);
-      const bridge = new HostBridge(guest, origin, session, request => this.plugin.openMarkdown(request, descriptor.environmentId, () => current() && (request.route === undefined || new URL(guest.getURL()).pathname === request.route), this.leaf), async route => {if(current()) await electronHost().shell.openExternal(origin + route);}, message => {if(current()) this.plugin.diagnostic = status.message + ' ' + message;}, request => this.plugin.aliases.search(this.plugin.vaultRoot, request.cwd, request.query, request.entries, request.limit), token => this.plugin.referenceDrags.consume(token, this.plugin.vaultRoot), async url => { if (!current()) throw new Error('The T3 view changed.'); try { await electronHost().shell.openExternal(url); } catch (error) { new Notice('Could not open the link in the system browser.'); throw error; } });
+      const bridge = new HostBridge(guest, origin, session, request => this.plugin.openMarkdown(request, descriptor.environmentId, () => current() && (request.route === undefined || new URL(guest.getURL()).pathname === request.route), this.leaf), async route => {if(current()) await electronHost().shell.openExternal(origin + route);}, message => {if(current()) this.plugin.diagnostic = status.message + ' ' + message;}, request => this.plugin.aliases.search(this.plugin.vaultRoot, request.cwd, request.query, request.entries, request.limit), token => this.plugin.referenceDrags.consume(token, this.plugin.vaultRoot), async url => { if (!current()) throw new Error('The T3 view changed.'); const thread = parseThreadUrl(url, origin); if (thread && thread.environmentId === descriptor.environmentId) { await this.openThread(thread); return; } try { await electronHost().shell.openExternal(url); } catch (error) { new Notice('Could not open the link in the system browser.'); throw error; } });
       this.bridge = bridge;
       const navigate = (event: Event) => {
         if (!current()) return;
@@ -214,6 +218,28 @@ export class T3View extends ItemView {
     }};
   }
   async openProject(directory: string) { await this.connecting; if (!this.bridge) throw new Error('Connect to a supported T3 server first.'); await this.bridge.openProject(directory); this.guest?.focus(); }
+  async openThread(target: ParsedThreadUrl) {
+    await this.connecting;
+    if (this.environmentId && target.environmentId !== this.environmentId) {
+      throw new Error('This T3 thread belongs to a different T3 environment.');
+    }
+    if (this.bridge && this.guest) {
+      const navigated = await this.bridge.openThread(target.environmentId, target.threadId);
+      if (navigated) {
+        const next = savedTarget(target.route, this.plugin.settings.origin);
+        if (next !== '/' || target.route === '/') {
+          this.route = next;
+          this.plugin.settings.target = next;
+          void this.plugin.saveSettings();
+        }
+        this.guest.focus();
+        return;
+      }
+    }
+    this.route = target.route;
+    await this.connect(target.route);
+    this.guest?.focus();
+  }
   async invalidateAliases() { try { await this.bridge?.invalidateAliases(); } catch { /* A closing guest has no search to refresh. */ } }
   async appendContext(text: string) {
     await this.connecting;
