@@ -10,9 +10,10 @@ import type { openLocalMarkdown as OpenLocalMarkdown } from '../src/navigation';
 const nativeRequire = createRequire(import.meta.url);
 const bundle = buildSync({entryPoints:['src/navigation.ts'],bundle:true,write:false,platform:'node',format:'cjs',external:['obsidian']}).outputFiles[0].text;
 const module = {exports:{} as {openLocalMarkdown:typeof OpenLocalMarkdown}};
-class MarkdownView {}
+class MarkdownView { file: { path: string } | null = null; getState() { return { file: this.file?.path }; } }
+class WorkspaceTabs { constructor(public parent: unknown = null) {} }
 new Function('require','module','exports',bundle)(
-  (name:string) => name === 'obsidian' ? {MarkdownView,Notice:class{}} : nativeRequire(name), module, module.exports);
+  (name:string) => name === 'obsidian' ? {MarkdownView,WorkspaceTabs,Notice:class{}} : nativeRequire(name), module, module.exports);
 
 for (const placement of ['tab','split'] as const) for (const newTab of [false,true]) {
   test(`${placement} placement is respected when newTab=${newTab}`, async () => {
@@ -93,4 +94,221 @@ test('open state clamps stale references before a new editor loads', async () =>
     assert.deepEqual(openState.eState.cursor,{from:{line:1,ch:4},to:{line:1,ch:4}});
     assert.equal(openState.eState.line,1);
   } finally {await rm(root,{recursive:true,force:true});}
+});
+
+function createWorkspaceHarness(root: string, files: Record<string, { path: string }>) {
+  const rootSplit = { kind: 'root' };
+  const leftSplit = { kind: 'left' };
+  const rightSplit = { kind: 'right' };
+  const anchorGroup = new WorkspaceTabs(rootSplit);
+  const leaves: any[] = [];
+  const calls: unknown[] = [];
+
+  function makeLeaf(parent: WorkspaceTabs, rootNode: unknown = rootSplit, view: any = {}) {
+    const leaf: any = {
+      parent,
+      view,
+      getRoot: () => rootNode,
+      openFile: async (file: { path: string }, state: unknown) => {
+        calls.push(['open', leaf, file.path, state]);
+        if (!(leaf.view instanceof MarkdownView)) leaf.view = new MarkdownView();
+        leaf.view.file = file;
+      },
+      detach: () => {
+        const idx = leaves.indexOf(leaf);
+        if (idx >= 0) leaves.splice(idx, 1);
+      },
+    };
+    leaves.push(leaf);
+    return leaf;
+  }
+
+  const anchor = makeLeaf(anchorGroup, rootSplit, { getState: () => ({}) });
+  const app = {
+    vault: {
+      getFileByPath: (rel: string) => files[rel] ?? null,
+    },
+    workspace: {
+      rootSplit,
+      leftSplit,
+      rightSplit,
+      getLeavesOfType: (type: string) => type === 'markdown' ? leaves.filter(l => l.view instanceof MarkdownView) : [],
+      iterateAllLeaves: (cb: (leaf: any) => void) => { for (const leaf of leaves) cb(leaf); },
+      setActiveLeaf: (target: unknown, opts: unknown) => { calls.push(['activate', target, opts]); },
+      getLeaf: (mode: string, dir?: string) => {
+        calls.push(dir ? ['create', mode, dir] : ['create', mode]);
+        if (mode === 'split') return makeLeaf(new WorkspaceTabs(rootSplit), rootSplit);
+        return makeLeaf(anchor.parent, rootSplit);
+      },
+      createLeafInParent: (parent: WorkspaceTabs, index: number) => {
+        calls.push(['createInParent', parent, index]);
+        return makeLeaf(parent, rootSplit);
+      },
+      revealLeaf: async (target: unknown) => { calls.push(['reveal', target]); },
+    },
+  };
+  const open = (rel: string, placement: 'tab' | 'split' | 'split-group', newTab = false) =>
+    module.exports.openLocalMarkdown(app as any, root, 'local', {
+      type: 'file', id: rel, generation: 'g', environmentId: 'local', path: path.join(root, rel), newTab,
+    }, () => true, anchor as any, placement);
+
+  return { app, anchor, anchorGroup, rootSplit, leftSplit, rightSplit, leaves, calls, makeLeaf, open };
+}
+
+test('split-group creates a split beside T3 first, then reuses that sibling tab group and activates already-open tabs', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  try {
+    await writeFile(path.join(root, 'a.md'), '# A');
+    await writeFile(path.join(root, 'b.md'), '# B');
+    const files = { 'a.md': { path: 'a.md' }, 'b.md': { path: 'b.md' } };
+    const h = createWorkspaceHarness(root, files);
+
+    // 1. First open creates a split beside T3.
+    assert.equal(await h.open('a.md', 'split-group'), true);
+    const leafA = h.leaves[1];
+    assert.ok(leafA);
+    assert.notEqual(leafA.parent, h.anchorGroup);
+    const siblingGroup = leafA.parent;
+    assert.deepEqual(h.calls.slice(0, 2), [
+      ['activate', h.anchor, { focus: false }],
+      ['create', 'split', 'vertical'],
+    ]);
+
+    // 2. Second open of another note reuses the sibling tab group via createLeafInParent.
+    h.calls.length = 0;
+    assert.equal(await h.open('b.md', 'split-group'), true);
+    const leafB = h.leaves[2];
+    assert.ok(leafB);
+    assert.equal(leafB.parent, siblingGroup);
+    assert.deepEqual(h.calls, [
+      ['createInParent', siblingGroup, -1],
+      ['open', leafB, 'b.md', { active: true }],
+      ['reveal', leafB],
+    ]);
+
+    // 3. Re-opening an already-open note activates the existing tab without creating a new one.
+    h.calls.length = 0;
+    assert.equal(await h.open('a.md', 'split-group', false), true);
+    assert.equal(h.leaves.length, 3);
+    assert.deepEqual(h.calls, [
+      ['open', leafA, 'a.md', { active: true }],
+      ['reveal', leafA],
+    ]);
+
+    // 4. Opening an already-open note with newTab=true opens a new tab in the same sibling group.
+    h.calls.length = 0;
+    assert.equal(await h.open('a.md', 'split-group', true), true);
+    assert.equal(h.leaves.length, 4);
+    const leafA2 = h.leaves[3];
+    assert.equal(leafA2.parent, siblingGroup);
+    assert.deepEqual(h.calls, [
+      ['createInParent', siblingGroup, -1],
+      ['open', leafA2, 'a.md', { active: true }],
+      ['reveal', leafA2],
+    ]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('split-group creates a fresh split after the sibling tab group is closed, then reuses the new group', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  try {
+    await writeFile(path.join(root, 'a.md'), '# A');
+    await writeFile(path.join(root, 'b.md'), '# B');
+    await writeFile(path.join(root, 'c.md'), '# C');
+    const files = { 'a.md': { path: 'a.md' }, 'b.md': { path: 'b.md' }, 'c.md': { path: 'c.md' } };
+    const h = createWorkspaceHarness(root, files);
+
+    await h.open('a.md', 'split-group');
+    const firstLeaf = h.leaves[1];
+    const firstGroup = firstLeaf.parent;
+
+    // Close the sibling tab group completely.
+    firstLeaf.detach();
+    h.calls.length = 0;
+
+    // Opening b.md must create a new split beside T3.
+    await h.open('b.md', 'split-group');
+    const secondLeaf = h.leaves[1];
+    assert.notEqual(secondLeaf.parent, firstGroup);
+    assert.notEqual(secondLeaf.parent, h.anchorGroup);
+    assert.deepEqual(h.calls.slice(0, 2), [
+      ['activate', h.anchor, { focus: false }],
+      ['create', 'split', 'vertical'],
+    ]);
+
+    // Subsequent open reuses the new sibling group.
+    h.calls.length = 0;
+    await h.open('c.md', 'split-group');
+    const thirdLeaf = h.leaves[2];
+    assert.equal(thirdLeaf.parent, secondLeaf.parent);
+    assert.deepEqual(h.calls[0], ['createInParent', secondLeaf.parent, -1]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('split-group ignores sidebar and popout groups, reuses an existing sibling group, and splits if T3 moves into it', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  try {
+    await writeFile(path.join(root, 'a.md'), '# A');
+    await writeFile(path.join(root, 'b.md'), '# B');
+    const files = { 'a.md': { path: 'a.md' }, 'b.md': { path: 'b.md' } };
+    const h = createWorkspaceHarness(root, files);
+
+    // Sidebar and popout window leaves must be ignored.
+    h.makeLeaf(new WorkspaceTabs(h.leftSplit), h.leftSplit, new MarkdownView());
+    h.makeLeaf(new WorkspaceTabs(h.rightSplit), h.rightSplit, new MarkdownView());
+    const popoutRoot = { kind: 'popout' };
+    h.makeLeaf(new WorkspaceTabs(popoutRoot), popoutRoot, new MarkdownView());
+
+    await h.open('a.md', 'split-group');
+    const leafA = h.leaves.at(-1);
+    assert.equal(leafA.getRoot(), h.rootSplit);
+    assert.deepEqual(h.calls.slice(0, 2), [
+      ['activate', h.anchor, { focus: false }],
+      ['create', 'split', 'vertical'],
+    ]);
+
+    // If T3 is moved into the remembered sibling group, opening another note splits again.
+    h.anchor.parent = leafA.parent;
+    h.calls.length = 0;
+    await h.open('b.md', 'split-group');
+    const leafB = h.leaves.at(-1);
+    assert.notEqual(leafB.parent, h.anchor.parent);
+    assert.deepEqual(h.calls.slice(0, 2), [
+      ['activate', h.anchor, { focus: false }],
+      ['create', 'split', 'vertical'],
+    ]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('split-group adopts an already-open sibling tab group in the same root', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  try {
+    await writeFile(path.join(root, 'a.md'), '# A');
+    const files = { 'a.md': { path: 'a.md' } };
+    const h = createWorkspaceHarness(root, files);
+
+    const existingSiblingGroup = new WorkspaceTabs(h.rootSplit);
+    h.makeLeaf(existingSiblingGroup, h.rootSplit, new MarkdownView());
+
+    await h.open('a.md', 'split-group');
+    const leafA = h.leaves.at(-1);
+    assert.equal(leafA.parent, existingSiblingGroup);
+    assert.deepEqual(h.calls[0], ['createInParent', existingSiblingGroup, -1]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('split placement still creates a separate split for each new note', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'threecode-navigation-'));
+  try {
+    await writeFile(path.join(root, 'a.md'), '# A');
+    await writeFile(path.join(root, 'b.md'), '# B');
+    const files = { 'a.md': { path: 'a.md' }, 'b.md': { path: 'b.md' } };
+    const h = createWorkspaceHarness(root, files);
+
+    await h.open('a.md', 'split');
+    await h.open('b.md', 'split');
+    assert.notEqual(h.leaves[1].parent, h.anchorGroup);
+    assert.notEqual(h.leaves[2].parent, h.anchorGroup);
+    assert.notEqual(h.leaves[1].parent, h.leaves[2].parent);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

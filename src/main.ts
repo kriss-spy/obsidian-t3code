@@ -10,7 +10,7 @@ import { AliasIndex, metadataAliases } from './aliases';
 import { electronHost } from './electron-host';
 import { captureContext, encodeContext } from './context';
 import { folderActions, handleFolderAction } from './folder-actions';
-import { openLocalMarkdown } from './navigation';
+import { notePlacements, openLocalMarkdown, type NotePlacement } from './navigation';
 import type { FileRequest, FolderRequest } from './host-contract';
 import { FileSystemAdapter, MarkdownView, Notice, Plugin, TFile, TFolder } from 'obsidian';
 import { canonicalDirectory } from './scope';
@@ -110,7 +110,7 @@ export default class T3Plugin extends Plugin {
     const data: unknown = await this.loadData();
     const raw = data && typeof data === 'object' ? data as Partial<Settings> : {};
     try { this.settings.origin = serverOrigin(raw.origin ?? defaults.origin); } catch { /* Retain safe default. */ }
-    this.settings.notePlacement = raw.notePlacement === 'split' ? 'split' : 'tab';
+    this.settings.notePlacement = typeof raw.notePlacement === 'string' && Object.hasOwn(notePlacements, raw.notePlacement) ? raw.notePlacement as NotePlacement : defaults.notePlacement;
     this.settings.formatDraftLinks = raw.formatDraftLinks === true;
     this.settings.folderAction = typeof raw.folderAction === 'string' && Object.hasOwn(folderActions,raw.folderAction) ? raw.folderAction : defaults.folderAction;
     this.settings.folderNoteName = typeof raw.folderNoteName === 'string' ? raw.folderNoteName : defaults.folderNoteName;

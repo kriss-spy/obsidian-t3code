@@ -223,3 +223,38 @@ test('folder action options remain visible and disable unavailable integrations'
   f.plugin.saveData=async()=>{throw Error('Disk unavailable');};await change('note');
   assert.equal(f.plugin.settings.folderAction,'explorer');assert.match(f.notices.at(-1)!,/Could not save the folder action/);
 });
+
+test('note placement offers same tab group, shared sibling tab group, and split with save rollback', async () => {
+  const f = fixture();
+  assert.equal(f.plugin.settings.notePlacement, 'tab');
+  let change = async (_value: string) => {};
+  const options: { value: string; text: string }[] = [];
+  const dropdown = {
+    value: '',
+    addOption(value: string, text: string) { options.push({ value, text }); return this; },
+    setValue(value: string) { this.value = value; return this; },
+    onChange(fn: typeof change) { change = fn; return this; },
+  };
+  const definition = settingItems(f.tab).find(item => 'name' in item && item.name === 'Open Markdown notes');
+  assert.ok(definition && 'render' in definition && definition.render);
+  definition.render({ addDropdown: (callback: (value: typeof dropdown) => void) => callback(dropdown) } as any, {} as any);
+  assert.equal(dropdown.value, 'tab');
+  assert.deepEqual(options, [
+    { value: 'tab', text: 'Same tab group' },
+    { value: 'split-group', text: 'Shared tab group beside T3' },
+    { value: 'split', text: 'Split beside T3' },
+  ]);
+  await change('invalid');
+  assert.equal(f.plugin.settings.notePlacement, 'tab');
+  assert.equal(f.saved.length, 0);
+  await change('split-group');
+  assert.equal(f.plugin.settings.notePlacement, 'split-group');
+  assert.equal((f.saved.at(-1) as any).notePlacement, 'split-group');
+  await change('split');
+  assert.equal(f.plugin.settings.notePlacement, 'split');
+  assert.equal((f.saved.at(-1) as any).notePlacement, 'split');
+  f.plugin.saveData = async () => { throw Error('Disk unavailable'); };
+  await change('tab');
+  assert.equal(f.plugin.settings.notePlacement, 'split');
+  assert.match(f.notices.at(-1)!, /Could not save the Markdown note placement/);
+});

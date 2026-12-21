@@ -2,8 +2,9 @@ import { PluginSettingTab, Notice, type SettingDefinitionItem } from 'obsidian';
 import type T3Plugin from './main';
 import { COMPONENT_ASSETS } from './component-release';
 import { folderActionAvailable, folderActions, type FolderAction } from './folder-actions';
+import { notePlacements, type NotePlacement } from './navigation';
 import { serverOrigin } from './connection';
-export interface Settings { origin: string; followAppearance: boolean; followTheme: boolean; themeFollowToken: string; target: string; notePlacement: 'tab' | 'split'; formatDraftLinks: boolean; folderAction: FolderAction; folderNoteName: string }
+export interface Settings { origin: string; followAppearance: boolean; followTheme: boolean; themeFollowToken: string; target: string; notePlacement: NotePlacement; formatDraftLinks: boolean; folderAction: FolderAction; folderNoteName: string }
 export const defaults: Settings = { origin: 'http://127.0.0.1:3773', followAppearance: true, followTheme: false, themeFollowToken: '', target: '/', notePlacement: 'tab', formatDraftLinks:false, folderAction:'default', folderNoteName:'{folder}.md' };
 export class SettingsTab extends PluginSettingTab {
   constructor(private plugin: T3Plugin) { super(plugin.app, plugin); }
@@ -41,10 +42,16 @@ export class SettingsTab extends PluginSettingTab {
       ]},
       {type:'group',heading:'Notes and folders',items:[
         {name:'Open Markdown notes',desc:'Applies to explicit Obsidian opening. Plain clicks keep the T3 preview.',render:setting => {
-          setting.addDropdown(d => d.addOption('tab','Same tab group').addOption('split','Split beside T3').setValue(this.plugin.settings.notePlacement).onChange(async value => {
-            this.plugin.settings.notePlacement = value === 'split' ? 'split' : 'tab';
-            await this.plugin.saveSettings();
-          }));
+          setting.addDropdown(d => {
+            for (const [placement, label] of Object.entries(notePlacements)) d.addOption(placement, label);
+            d.setValue(this.plugin.settings.notePlacement).onChange(async value => {
+              if (!Object.hasOwn(notePlacements, value)) return;
+              const previous = this.plugin.settings.notePlacement;
+              this.plugin.settings.notePlacement = value as NotePlacement;
+              try { await this.plugin.saveSettings(); }
+              catch { this.plugin.settings.notePlacement = previous; new Notice('Could not save the Markdown note placement.'); this.update(); }
+            });
+          });
         }},
         {name:'Ctrl+click folder action',desc:'Also applies to Cmd+click. Folders outside this vault keep the T3 Code default.',render:setting => {
           setting.addDropdown(d => {
