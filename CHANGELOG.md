@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- Fix required-file and optional-font downloads failing with `disconnect is not a function` when T3 tabs are restored in the background (#37).
+- Handle deferred T3 tabs safely during component deletion, reconnect, connection reset, appearance updates, alias refresh, and plugin unload.
+- Add real Obsidian CI coverage for downloading components with restored background tabs across Windows, macOS, and Linux.
+- Reuse existing `components-0.4.0` files. No component re-download is required if they are already installed.
+
 ## 0.4.0
 
 - Update the embedded T3 client to upstream `v0.1.17` (`7d83e0cad934e53da313b1e4e410695d9706669d`), packaged under `components-0.4.0`.
