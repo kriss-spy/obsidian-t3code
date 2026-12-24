@@ -17,7 +17,9 @@ const vault = await mkdtemp(path.join(tmpdir(), 'threecode-compat-'));
 let launched, browser, components;
 try {
   await mkdir(path.join(vault, '.obsidian'));
-  await writeFile(path.join(vault, '.obsidian', 'app.json'), JSON.stringify({trashOption:'local'}));
+  // Keep settings in the fixture's main window on every OS. Closing a native
+  // settings pop-out can stall focus restoration in older Electron installers.
+  await writeFile(path.join(vault, '.obsidian', 'app.json'), JSON.stringify({trashOption:'local',settingsPopoutWindow:false}));
   const fixturePlugin = path.join(vault, '.ci-plugin');
   if (!process.env.FOLDER_ACTIONS) components = await componentFixture(fixturePlugin);
   launched = await launcher.launch({appVersion,installerVersion,vault,plugins:[components ? fixturePlugin : process.cwd(),...(process.env.FOLDER_ACTIONS ? [process.env.NOTEBOOK_NAVIGATOR_PATH ?? {repo:'johansan/notebook-navigator',version:'3.5.2'}, process.env.FILE_TREE_ALTERNATIVE_PATH ?? {repo:'ozntel/file-tree-alternative',version:'2.6.4'}] : [])],

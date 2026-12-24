@@ -23,8 +23,8 @@ export async function checkCompatibility(app: any, componentOrigin: string) {
   let plugin=host.plugins.plugins.threecode;
   check(plugin,'Plugin must load');
   host.setting.open();host.setting.openTabById('threecode');
-  await until(()=>!!document.body.textContent?.includes('Download necessary files'));
-  check(document.body.textContent?.includes('Download necessary files'),'Settings must render');
+  await until(()=>!!host.setting.modalEl.textContent?.includes('Download necessary files'));
+  check(host.setting.modalEl.textContent?.includes('Download necessary files'),'Settings must render');
   await plugin.setDraftFormatting(true);
   await host.plugins.disablePlugin('threecode');await host.plugins.enablePlugin('threecode');
   plugin=host.plugins.plugins.threecode;

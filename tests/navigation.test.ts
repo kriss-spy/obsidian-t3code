@@ -2,12 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
+import { mkdtemp as makeTempDirectory, realpath, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { canOpenLocalFile as CanOpenLocalFile, openLocalFile as OpenLocalFile, openLocalMarkdown as OpenLocalMarkdown } from '../src/navigation';
 
 const nativeRequire = createRequire(import.meta.url);
+// Match the plugin's canonical vaultRoot, including redirected runner temp paths
+// and macOS /var -> /private/var aliases.
+const mkdtemp = async (prefix: string) => realpath(await makeTempDirectory(prefix));
 const bundle = buildSync({entryPoints:['src/navigation.ts'],bundle:true,write:false,platform:'node',format:'cjs',external:['obsidian']}).outputFiles[0].text;
 const module = {exports:{} as {canOpenLocalFile:typeof CanOpenLocalFile;openLocalFile:typeof OpenLocalFile;openLocalMarkdown:typeof OpenLocalMarkdown}};
 class MarkdownView { file: { path: string } | null = null; getState() { return { file: this.file?.path }; } }
