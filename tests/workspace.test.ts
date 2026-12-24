@@ -6,21 +6,25 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type T3Plugin from '../src/main';
+import type { T3View } from '../src/view';
 import { COMPONENT_ASSETS } from '../src/component-release';
 import type { App, PluginManifest } from 'obsidian';
 
 // Exercise the production plugin with only the Obsidian runtime boundary mocked.
-const bundle = buildSync({ entryPoints: ['src/main.ts'], bundle: true, write: false,
+const bundle = buildSync({ stdin: {contents: "export { default } from './src/main'; export { T3View } from './src/view';", resolveDir: process.cwd()}, bundle: true, write: false,
   platform: 'node', format: 'cjs', external: ['obsidian', 'electron', './component-release'] }).outputFiles[0].text;
 const nativeRequire = createRequire(import.meta.url);
+const viewClasses = new WeakMap<T3Plugin, typeof T3View>();
 function createPlugin(coreVersion = COMPONENT_ASSETS.core.version) {
-  const module = { exports: {} as { default: typeof T3Plugin } };
+  const module = { exports: {} as { default: typeof T3Plugin; T3View: typeof T3View } };
   const obsidian = { Plugin: class {}, PluginSettingTab: class {}, ItemView: class {}, FileSystemAdapter: class {} };
   new Function('require', 'module', 'exports', bundle)(
     (name: string) => name === 'obsidian' ? obsidian : name === './component-release'
       ? {COMPONENT_ASSETS:{...COMPONENT_ASSETS,core:{...COMPONENT_ASSETS.core,version:coreVersion}}}
       : nativeRequire(name), module, module.exports);
-  return new module.exports.default({} as App, {} as PluginManifest);
+  const plugin = new module.exports.default({} as App, {} as PluginManifest);
+  viewClasses.set(plugin, module.exports.T3View);
+  return plugin;
 }
 
 test('component storage follows the archive version and reuses a 0.3.1-only installation', async () => {
@@ -76,7 +80,8 @@ function fixture() {
     revealLeaf: async (leaf: Leaf) => { revealed.push(leaf); },
   };
   Object.defineProperty(plugin, 'app', { value: { workspace } });
-  return { plugin, windowA, windowB, leaves, revealed, pending, activate: (document: Document) => { owner = document; } };
+  const loadedView = (properties: object) => Object.assign(Object.create(viewClasses.get(plugin)!.prototype), properties);
+  return { plugin, windowA, windowB, leaves, revealed, pending, loadedView, activate: (document: Document) => { owner = document; } };
 }
 
 test('overlapping Open requests deduplicate within each window and remain independent across windows', async () => {
@@ -123,7 +128,8 @@ test('unload releases guests without removing the workspace tabs needed for rest
   const f = fixture();
   let disconnected = 0;
   let detached = 0;
-  f.leaves.push({view:{containerEl:{ownerDocument:f.windowA},disconnect:()=>disconnected++},detach:()=>detached++} as any);
+  f.leaves.push({view:f.loadedView({containerEl:{ownerDocument:f.windowA},disconnect:()=>disconnected++}),detach:()=>detached++} as any);
+  f.leaves.push({view:{containerEl:{ownerDocument:f.windowA}},isDeferred:true} as any);
   f.plugin.onunload();
   assert.equal(disconnected, 1);
   assert.equal(detached, 0);
@@ -133,7 +139,8 @@ test('changing server resets each view target while an ordinary reconnect retain
   const f = fixture();
   let route = '/draft/previous-server';
   const connected: string[] = [];
-  f.leaves.push({view:{containerEl:{ownerDocument:f.windowA},resetTarget:()=>{route='/';},connect:async()=>{connected.push(route);}}} as any);
+  f.leaves.push({view:f.loadedView({containerEl:{ownerDocument:f.windowA},resetTarget:()=>{route='/';},connect:async()=>{connected.push(route);}})} as any);
+  f.leaves.push({view:{containerEl:{ownerDocument:f.windowA}},isDeferred:true} as any);
   await f.plugin.reconnect();
   await f.plugin.reconnect(true);
   assert.deepEqual(connected, ['/draft/previous-server','/']);

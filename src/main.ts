@@ -62,6 +62,12 @@ export default class T3Plugin extends Plugin {
     this.fontMessage = fontsMissing ?? 'Extra fonts are installed.';
     return missing;
   }
+  private loadedViews(): T3View[] {
+    // Restored background tabs may still contain Obsidian's DeferredView.
+    // They have no guest to disconnect and will connect when first opened.
+    return this.app.workspace.getLeavesOfType(VIEW_TYPE)
+      .map(leaf => leaf.view).filter((view): view is T3View => view instanceof T3View);
+  }
   async downloadComponents(kind: ComponentKind) {
     if (this.downloading || this.deleting) return;
     this.downloading = true;
@@ -73,7 +79,7 @@ export default class T3Plugin extends Plugin {
       this.stopped.signal.throwIfAborted();
       if (response.status !== 200) throw new Error('Download failed. Check your connection and try again.');
       await mkdir(this.componentDirectory,{recursive:true});
-      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) (leaf.view as T3View).disconnect();
+      for (const view of this.loadedViews()) view.disconnect();
       await installComponents(this.componentDirectory,new Uint8Array(response.arrayBuffer),asset,this.stopped.signal);
       await this.checkComponents();
       new Notice(kind === 'core' ? 'Required T3 files installed.' : 'Extra fonts installed.');
@@ -91,7 +97,7 @@ export default class T3Plugin extends Plugin {
     this.deleting = kind;
     this.settingsTab?.update();
     try {
-      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) (leaf.view as T3View).disconnect();
+      for (const view of this.loadedViews()) view.disconnect();
       await removeComponents(this.componentDirectory, COMPONENT_ASSETS[kind], this.stopped.signal);
       await this.checkComponents();
       new Notice(kind === 'core' ? 'Required T3 files deleted.' : 'Extra fonts deleted. System fonts are used.');
@@ -189,7 +195,7 @@ export default class T3Plugin extends Plugin {
       if (file.extension.toLowerCase() === 'md') this.aliases.update({path:file.path,aliases:metadataAliases(this.app.metadataCache.getFileCache(file)?.frontmatter?.aliases)});
     };
     for (const file of this.app.vault.getMarkdownFiles()) indexNote(file);
-    const changed = () => { for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) void (leaf.view as T3View).invalidateAliases(); };
+    const changed = () => { for (const view of this.loadedViews()) void view.invalidateAliases(); };
     this.registerEvent(this.app.metadataCache.on('changed', file => { indexNote(file); changed(); }));
     let hydrated = false;
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (hydrated) return; hydrated = true; for (const file of this.app.vault.getMarkdownFiles()) indexNote(file); changed(); }));
@@ -227,7 +233,7 @@ export default class T3Plugin extends Plugin {
   }
   canOpenFile(filePath: string, verifiedEnvironmentId: string) { return canOpenLocalFile(this.app, this.vaultRoot, verifiedEnvironmentId, filePath); }
   openFile(request: FileRequest | FolderRequest, verifiedEnvironmentId: string, isCurrent?: () => boolean, anchor?: import('obsidian').WorkspaceLeaf) { if (request.type === 'folder') return handleFolderAction(this.app, this.vaultRoot, verifiedEnvironmentId, request, this.settings, isCurrent, anchor); return openLocalFile(this.app, this.vaultRoot, verifiedEnvironmentId, request, isCurrent, anchor, this.settings.notePlacement); }
-  syncAppearance() { for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) { const view=leaf.view as T3View; if(typeof view.syncAppearance==='function')void view.syncAppearance(); } }
+  syncAppearance() { for (const view of this.loadedViews()) void view.syncAppearance(); }
   async setFollowTheme(enabled: boolean) {
     const previous = {followTheme:this.settings.followTheme,themeFollowToken:this.settings.themeFollowToken};
     this.settings.followTheme = enabled;
@@ -291,15 +297,14 @@ export default class T3Plugin extends Plugin {
     return leaf.view as T3View;
   }
   async reconnect(resetTarget = false) {
-    await Promise.all(this.app.workspace.getLeavesOfType(VIEW_TYPE).map(leaf => {
-      const view = leaf.view as T3View;
+    await Promise.all(this.loadedViews().map(view => {
       if (resetTarget) view.resetTarget();
       return view.connect();
     }));
   }
   async resetConnection() {
     const partition = partitionFor(this.vaultRoot, this.settings.origin);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) (leaf.view as T3View).disconnect();
+    for (const view of this.loadedViews()) view.disconnect();
     try {
       // Electron's session API is available through Obsidian's desktop remote bridge.
       const electron = electronHost();
@@ -308,7 +313,7 @@ export default class T3Plugin extends Plugin {
       await session.clearStorageData();
       await session.clearCache();
       this.settings.target = '/';
-      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) (leaf.view as T3View).resetTarget();
+      for (const view of this.loadedViews()) view.resetTarget();
       await this.saveSettings();
       this.diagnostic = 'This vault connection was reset.';
     } catch { this.diagnostic = 'Connection disconnected. Browser storage reset is unavailable on this host.'; }
@@ -317,9 +322,6 @@ export default class T3Plugin extends Plugin {
   onunload() {
     this.stopped.abort();
     this.draftNotes?.close();
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      const view=leaf.view as T3View;
-      if(typeof view.disconnect==='function')view.disconnect();
-    }
+    for (const view of this.loadedViews()) view.disconnect();
   }
 }

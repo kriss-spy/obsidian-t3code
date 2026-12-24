@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { attachLocalClient } from '../../src/client-session';
 import { electronHost } from '../../src/electron-host';
@@ -18,7 +18,7 @@ async function until(condition:()=>boolean) {
     await new Promise(resolve=>window.setTimeout(resolve,50));
   }
 }
-export async function checkCompatibility(app: any) {
+export async function checkCompatibility(app: any, componentOrigin: string) {
   const host = app as {plugins:{plugins:Record<string,any>;disablePlugin(id:string):Promise<void>;enablePlugin(id:string):Promise<void>};setting:any};
   let plugin=host.plugins.plugins.threecode;
   check(plugin,'Plugin must load');
@@ -90,6 +90,43 @@ export async function checkCompatibility(app: any) {
     check(await app.vault.adapter.exists('.trash/'+file.name),'Draft removal must use local trash');
   }
   check(returned.length===1 && returned[0]==='edited','Return must deliver once; Cancel must not deliver');
+  // Reproduce issue 37 with Obsidian's actual DeferredView, not a mocked leaf.
+  const background = await app.vault.create('component-download-background.md', 'Keep T3 in the background');
+  await app.workspace.getLeaf('tab').openFile(background);
+  await host.plugins.disablePlugin('threecode');
+  await host.plugins.enablePlugin('threecode');
+  plugin = host.plugins.plugins.threecode;
+  const deferred = app.workspace.getLeavesOfType('t3-code-workspace')[0];
+  check(deferred?.isDeferred === true, 'Restored background T3 tab must be deferred');
+  check(typeof deferred.view.disconnect === 'undefined', 'Deferred placeholder must have no T3 disconnect method');
+  plugin.settings.origin = componentOrigin;
+  await host.setting.open(); await host.setting.openTabById('threecode');
+  const clickButton = async (label: string) => {
+    // Settings may reopen in a pop-out window after the initial modal closes.
+    const root: HTMLElement = host.setting.modalEl;
+    const find = () => Array.from(root.querySelectorAll('button')).find(button => button.textContent === label);
+    await until(() => !!find() && !find()!.disabled);
+    const button = find();
+    check(button && !button.disabled, 'Settings must offer ' + label);
+    button.click();
+    await until(() => !plugin.downloading);
+  };
+  await clickButton('Download necessary files');
+  check(plugin.componentsInstalled && plugin.componentMessage === 'Required files are installed.', 'Core download must succeed with a deferred T3 tab: ' + plugin.componentMessage);
+  check(await readFile(path.join(plugin.componentDirectory, 'index.html'), 'utf8') === '<h1>CI component client</h1>', 'Downloaded core archive must be installed on disk');
+  check(deferred.isDeferred, 'Core download must leave the background T3 tab deferred');
+  await clickButton('Download extra fonts');
+  check(plugin.fontsInstalled && plugin.fontMessage === 'Extra fonts are installed.', 'Font download must succeed with a deferred T3 tab: ' + plugin.fontMessage);
+  check(await readFile(path.join(plugin.componentDirectory, 'fonts/ci.woff2'), 'utf8') === 'CI font fixture', 'Downloaded font archive must be installed on disk');
+  check(deferred.isDeferred, 'Font download must leave the background T3 tab deferred');
+  check(await plugin.checkComponents() === null, 'Installed components must pass receipt and checksum validation');
+  host.setting.close();
+  const restored = await plugin.openWorkspace();
+  await restored.connecting;
+  check(!deferred.isDeferred && typeof restored.disconnect === 'function', 'Opening the restored tab must initialize a real T3 view');
+  // The fixture intentionally has no T3 server. Reaching its descriptor request
+  // proves restoration passed the installed-component check.
+  check(plugin.diagnostic === 'T3 descriptor unavailable.', 'Restored T3 tab must recognize installed components and attempt the server connection: ' + plugin.diagnostic);
   const partition = 'threecode-ci-' + crypto.randomUUID();
   const protocol = electronHost().remote?.session?.fromPartition(partition).protocol;
   check(protocol, 'Electron session protocol must be available');
@@ -116,5 +153,5 @@ export async function checkCompatibility(app: any) {
     await release();
   }
   await host.plugins.disablePlugin('threecode');
-  return {checks:['plugin load/reload','settings persistence','theme and font resolution','draft metadata','missing component state','native Markdown split/tab placement','native draft Return/Cancel and trash','sandboxed webview','client session recovery','plugin disable']};
+  return {checks:['plugin load/reload','settings persistence','theme and font resolution','draft metadata','missing component state','native Markdown split/tab placement','native draft Return/Cancel and trash','deferred tab core/font settings downloads and restoration','sandboxed webview','client session recovery','plugin disable']};
 }

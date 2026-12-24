@@ -2,14 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type T3Plugin from '../src/main';
 import type { SettingsTab } from '../src/settings';
 import type { App, PluginManifest } from 'obsidian';
 
 const nativeRequire = createRequire(import.meta.url);
-const bundles = ['src/main.ts', 'src/settings.ts'].map(entry => buildSync({
-  entryPoints: [entry], bundle: true, write: false, platform: 'node', format: 'cjs',
-  external: ['obsidian', 'electron'],
+const bundles = ["export { default } from './src/main'; export { T3View } from './src/view';", "export * from './src/settings';"].map(contents => buildSync({
+  stdin: { contents, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'cjs',
+  external: ['obsidian', 'electron', './components'],
 }).outputFiles[0].text);
 
 function settingItems(tab: SettingsTab) {
@@ -18,16 +21,30 @@ function settingItems(tab: SettingsTab) {
 
 function fixture() {
   const notices: string[] = [];
+  const componentActions: string[] = [];
+  const installed = new Set<string>();
+  const components = {
+    componentStatus: async (_directory: string, asset: {kind: string}) => installed.has(asset.kind) ? null : 'Missing files',
+    installComponents: async (_directory: string, bytes: Uint8Array, asset: {kind: string}) => {
+      assert.deepEqual(bytes, new Uint8Array([1, 2, 3]));
+      componentActions.push('install ' + asset.kind); installed.add(asset.kind);
+    },
+    removeComponents: async (_directory: string, asset: {kind: string}) => {
+      componentActions.push('remove ' + asset.kind); installed.delete(asset.kind);
+    },
+  };
   class PluginSettingTab { update() {} }
   const obsidian = { Plugin: class {}, PluginSettingTab, ItemView: class {}, FileSystemAdapter: class {},
-    Notice: class { constructor(message: string) { notices.push(message); } } };
+    Notice: class { constructor(message: string) { notices.push(message); } },
+    requestUrl: async () => ({status: 200, arrayBuffer: new Uint8Array([1, 2, 3]).buffer}) };
   const load = (bundle: string) => {
     const module = { exports: {} as any };
     new Function('require', 'module', 'exports', 'window', bundle)(
-      (name: string) => name === 'obsidian' ? obsidian : nativeRequire(name), module, module.exports, globalThis);
+      (name: string) => name === 'obsidian' ? obsidian : name === './components' ? components : nativeRequire(name), module, module.exports, globalThis);
     return module.exports;
   };
-  const plugin: T3Plugin = new (load(bundles[0]).default)({} as App, {} as PluginManifest);
+  const main = load(bundles[0]);
+  const plugin: T3Plugin = new main.default({} as App, {} as PluginManifest);
   const owner = {} as Document;
   const connections: string[] = [];
   const leaves: any[] = [];
@@ -37,10 +54,10 @@ function fixture() {
     getMostRecentLeaf: () => ({ view: { containerEl: { ownerDocument: owner } } }),
     getLeavesOfType: () => leaves,
     getLeaf: () => {
-      const view = { containerEl: { ownerDocument: owner }, route: '/draft/old',
+      const view = Object.assign(Object.create(main.T3View.prototype), { containerEl: { ownerDocument: owner }, route: '/draft/old',
         resetTarget() { this.route = '/'; },
         async connect() { connections.push(plugin.settings.origin); plugin.diagnostic = 'T3 descriptor unavailable.'; },
-      };
+      });
       const leaf = { view, async setViewState() { leaves.push(leaf); await view.connect(); } };
       return leaf;
     },
@@ -63,8 +80,41 @@ function fixture() {
     addText: (render: (text: any) => void) => render(text),
     addButton: (render: (button: any) => void) => render(button),
   } as any, {} as any);
-  return { plugin, tab, button, notices, connections, leaves, revealed, saved, change: (value: string) => change(value) };
+  return { plugin, tab, button, notices, connections, leaves, revealed, saved, componentActions, change: (value: string) => change(value) };
 }
+
+test('component downloads and deletion tolerate deferred tabs and reconnect loaded views', async () => {
+  const f = fixture();
+  await f.plugin.openWorkspace();
+  const calls: string[] = [];
+  Object.assign(f.leaves[0].view, {
+    disconnect: () => calls.push('disconnect'),
+    connect: async () => { calls.push('connect'); },
+  });
+  // Like a restored DeferredView, this reports the right type but has no T3 methods.
+  const deferred = {isDeferred: true, view: {getViewType: () => 't3-code-workspace'},
+    loadIfDeferred: () => { throw Error('Background tab must stay deferred'); }};
+  f.leaves.push(deferred);
+  const directory = await mkdtemp(path.join(tmpdir(), 't3-download-'));
+  Object.defineProperty(f.plugin, 'componentDirectory', {value: directory});
+  try {
+    await f.plugin.downloadComponents('core');
+    assert.equal(f.plugin.componentsInstalled, true);
+    assert.equal(f.plugin.componentMessage, 'Required files are installed.');
+    await f.plugin.downloadComponents('fonts');
+    assert.equal(f.plugin.fontsInstalled, true);
+    await f.plugin.deleteComponents('fonts');
+    await f.plugin.deleteComponents('core');
+    assert.deepEqual(f.componentActions, ['install core', 'install fonts', 'remove fonts', 'remove core']);
+    assert.deepEqual(calls, Array.from({length: 4}, () => ['disconnect', 'connect']).flat());
+    assert.equal(f.plugin.downloading, false);
+    assert.equal(f.plugin.deleting, null);
+    assert.equal(deferred.isDeferred, true);
+    assert.ok(!f.notices.some(message => message.includes('not a function')));
+    f.plugin.onunload();
+    assert.equal(calls.at(-1), 'disconnect');
+  } finally { await rm(directory, {recursive: true, force: true}); }
+});
 
 test('Connect from settings creates a workspace and attempts a connection when no tab is open', async () => {
   const f = fixture();
